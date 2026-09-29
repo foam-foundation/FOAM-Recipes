@@ -59,8 +59,13 @@ function load() {
     return globalThis.foam;
   }
 
-  const bundle = path.join(__dirname, 'dist', 'foam-grammar.bundle.js');
-  if ( process.env.FOAM_GRAMMAR_BUNDLE !== '0' && fs.existsSync(bundle) ) {
+  // FOAM_GRAMMAR_BUNDLE: unset = dist bundle if built, '0' = load from source,
+  // anything else = path to a bundle file (e.g. dist/foam-grammar.min.js).
+  const env    = process.env.FOAM_GRAMMAR_BUNDLE;
+  const bundle = env && env !== '0'
+    ? path.resolve(env)
+    : path.join(__dirname, 'dist', 'foam-grammar.bundle.js');
+  if ( env !== '0' && fs.existsSync(bundle) ) {
     installFoamStub();
     vm.runInThisContext(fs.readFileSync(bundle, 'utf8'), { filename: bundle });
     return globalThis.foam;
