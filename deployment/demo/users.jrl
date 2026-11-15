@@ -8,8 +8,6 @@ p({
   "lastName":"User",
   "email":"demo@foamdev.com",
   "emailVerified":true,
-  "status":2,
-  "compliance":1,
   "group": "recipes",
   "lifecycleState":1,
   "loginEnabled":true,
