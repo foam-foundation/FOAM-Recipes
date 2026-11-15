@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR\"/experiments/foam-type-check/check.js --hook",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/plugins/foam-type-check/scripts/check.js --hook",
             "timeout": 60,
             "statusMessage": "FOAM type check"
           }

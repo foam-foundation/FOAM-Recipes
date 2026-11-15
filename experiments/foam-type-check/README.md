@@ -5,49 +5,21 @@ A type checker for FOAM model code. It uses the TypeScript checker on your plain
 
 Status: an experiment. Tested on one small app (this repo).
 
-## Use it on your app
+## Use it
 
-What you need:
+The tool is now a Claude Code plugin: `plugins/foam-type-check/` in this repo.
+Its README has the setup steps. The plugin's `scripts/gen-types.js` is the copy
+to change from now on. The `gen-types.js` in this folder is kept for the log
+below (it can also load the 29-file grammar slice).
 
-- Node.
-- A FOAM app with foam3 at `<app>/foam3` and a `pom.js` at `<app>/pom.js`.
-- No Java, no build, no running server.
+This repo's own settings:
 
-Set up:
+- `foam-check.config.json` at the repo root.
+- `.claude/settings.json` runs the plugin's `scripts/check.js --hook` after each
+  Edit or Write, so the check works here without installing the plugin.
+  If you also install the plugin here, remove that entry, or the check runs twice.
 
-1. Copy this folder into your app (any place).
-2. Run `npm install` in it (this installs TypeScript).
-3. Edit `foam-check.config.json`:
-   - `app`: the app folder, relative to this folder.
-   - `package`: the package prefix the style rules apply to.
-   - `sources`: the folders to check, relative to the app folder.
-4. Run `node check.js`.
-
-What `node check.js` does (about 5 seconds here):
-
-1. Loads FOAM and your app in Node and writes `app.d.ts`, one file of types for every class.
-2. Reports failed FOAM assertions and broken style rules for your package.
-3. Runs the TypeScript checker on your sources. Check only.
-
-Exit code 0 means no problems. Exit code 1 means problems, printed.
-
-The four style rules (they are what makes the check useful):
-
-- Every property has a `class`.
-- A method that takes arguments uses the object form:
-  `{ name: 'f', args: 'String a, Int b', code: function(a, b) { ... } }`.
-- An import says its type and has a `key`:
-  `{ name: 'notify', key: 'notify', type: 'Function' }`.
-- A DAO import says what it holds:
-  `{ name: 'recipeDAO', key: 'recipeDAO', type: 'foam.dao.DAO', of: 'com.foamdev.cook.Recipe' }`.
-
-Expect many errors on old code that does not follow the rules. Convert bit by bit.
-
-Not checked: null values, the context, relationship properties, `dynamic(...)`
-arguments, listener and action arguments, classes with `refines:` or no package,
-Java, CSS, journals.
-
-Run it after each edit in Claude Code: see "Check after each edit" at the end.
+Run by hand from the repo root: `node plugins/foam-type-check/scripts/check.js`
 
 The rest of this file is the log of the experiment, oldest first.
 
@@ -273,30 +245,14 @@ Results:
 
 Limit: `end()` is typed as a plain Element, not as the real parent. A view's own method called after `end()` would be a false alarm. None in the tutorial app.
 
-## Check after each edit (Claude Code hook)
+## Check after each edit, then a plugin (2026-11-15)
 
-`.claude/settings.json` in the app runs `node check.js --hook` after every Edit or Write:
-
-    {
-      "hooks": {
-        "PostToolUse": [
-          {
-            "matcher": "Edit|Write",
-            "hooks": [
-              {
-                "type": "command",
-                "command": "node \"$CLAUDE_PROJECT_DIR\"/experiments/foam-type-check/check.js --hook",
-                "timeout": 60,
-                "statusMessage": "FOAM type check"
-              }
-            ]
-          }
-        ]
-      }
-    }
-
-- It only acts on `.js` files inside the `sources` folders. Other files: nothing happens.
-- Problems go back to Claude as an error, so Claude fixes them in the same turn.
-- Tested: a clean file passes; a wrong method name and an import with no `key`/`of`
-  were both reported; it fired live on a real edit.
-- Turn off: `/hooks` in Claude Code, or delete the entry in `.claude/settings.json`.
+- First a project hook ran a check script after every Edit or Write.
+- Then the tool moved into a plugin: `plugins/foam-type-check/` (hook, skill, scripts).
+- Three changes for the plugin: the config file lives in the app, generated files
+  go to `<app>/.foam-check/`, and TypeScript is found in the app.
+- Tested: clean app 0 problems; a wrong method name and an import with no
+  `key`/`of` both reported; no config file means the hook does nothing; the
+  script fired live on a real edit through this repo's project hook.
+- Passed `claude plugin validate` (plugin and marketplace file).
+- Not tested: the plugin's own `hooks/hooks.json` in a live session, and any other app.

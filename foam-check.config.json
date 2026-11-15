@@ -1,0 +1,6 @@
+{
+  "app": ".",
+  "package": "com.foamdev.cook",
+  "sources": ["src/com/foamdev/cook"],
+  "tsc": "experiments/foam-type-check/node_modules/.bin/tsc"
+}
