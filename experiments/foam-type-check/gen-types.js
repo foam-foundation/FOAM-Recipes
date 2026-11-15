@@ -1,0 +1,182 @@
+/**
+ * Experiment: write a .d.ts file from the LIVE FOAM models.
+ *
+ *   node gen-types.js [extra-model-file.js ...]     -> foam.d.ts
+ *
+ * FOAM already knows every class and property at runtime, so we just ask it.
+ * Extra model files are loaded first, so your own classes are in the output.
+ * The output is only read by the TypeScript checker. No source is rewritten.
+ */
+const fs   = require('fs');
+const path = require('path');
+const vm   = require('vm');
+const foam = require('../foam-grammar-standalone/foam-grammar.js');
+
+// Load the user's own model files the same way the slice is loaded.
+for ( const f of process.argv.slice(2) ) {
+  const file = path.resolve(f);
+  vm.runInThisContext(fs.readFileSync(file, 'utf8'), { filename: file });
+}
+
+// FOAM property class -> TypeScript type. Anything not listed is `any`.
+const TYPES = {
+  'foam.lang.String':   'string',
+  'foam.lang.Boolean':  'boolean',
+  'foam.lang.Int':      'number',
+  'foam.lang.Long':     'number',
+  'foam.lang.Float':    'number',
+  'foam.lang.Double':   'number',
+  'foam.lang.Function': '(...args: any[]) => any',
+  'foam.lang.Array':    'any[]',
+  'foam.lang.StringArray': 'string[]',
+  'foam.lang.FObjectArray': 'any[]',
+};
+
+// Every class id FOAM knows about (loaded, lazy, or cached in the context).
+const ids = new Set([
+  ...Object.keys(foam.USED || {}),
+  ...Object.keys(foam.UNUSED || {}),
+  ...Object.keys(foam.__context__.__cache__ || {}),
+]);
+
+// Lazy classes that need files outside the slice print warnings. Hide them.
+const realAssert = console.assert, realError = console.error;
+console.assert = console.error = () => {};
+
+const tree = {};      // package tree: { foam: { parse: { Literal: {__cls} } } }
+const known = [];     // ids that made it into the output
+for ( const id of [...ids].sort() ) {
+  let cls;
+  try { cls = foam.lookup(id, true); } catch (e) { continue; }
+  if ( ! cls || typeof cls.create !== 'function' || cls.id !== id ) continue;
+  const parts = id.split('.');
+  if ( parts.length < 2 ) continue;   // skip classes with no package
+  let node = tree;
+  for ( const p of parts.slice(0, -1) ) node = node[p] = node[p] || {};
+  node[parts[parts.length - 1]] = { __cls: cls };
+  known.push(id);
+}
+console.assert = realAssert; console.error = realError;
+const knownSet = new Set(known);
+
+const q = s => JSON.stringify(s);
+
+function emitClass(name, cls, ind) {
+  const parent = Object.getPrototypeOf(cls);
+  const pid    = parent && parent.id !== cls.id && knownSet.has(parent.id) ? parent.id : null;
+  const props  = cls.getOwnAxiomsByClass(foam.lang.Property);
+  const meths  = cls.getOwnAxiomsByClass(foam.lang.Method);
+  const out = [];
+
+  // 1. The instance: what you get back from create(), and what `this` is.
+  out.push(`${ind}interface ${name} extends ${pid || 'foam.$Base'} {`);
+  for ( const p of props ) out.push(`${ind}  ${q(p.name)}: ${TYPES[p.cls_.id] || 'any'};`);
+  for ( const m of meths ) {
+    if ( props.some(p => p.name === m.name) ) continue;
+    out.push(`${ind}  ${q(m.name)}(...args: any[]): any;`);
+  }
+  // Everything else FOAM put on the prototype: requires (this.Literal),
+  // constants, imports, slots (this.count$). Typed as any, so they are
+  // allowed but not checked.
+  const done = new Set([...props.map(p => p.name), ...meths.map(m => m.name), 'constructor']);
+  for ( const k of Object.getOwnPropertyNames(cls.prototype) ) {
+    if ( done.has(k) ) continue;
+    done.add(k);
+    out.push(`${ind}  ${q(k)}: any;`);
+  }
+  // Methods promised by an interface (implements: [...]) but not written here,
+  // e.g. the abstract parse() on AbstractParser.
+  if ( foam.lang.Implements ) for ( const imp of cls.getOwnAxiomsByClass(foam.lang.Implements) ) {
+    const intf = foam.lookup(imp.path, true);
+    if ( ! intf || ! intf.getOwnAxioms ) continue;
+    for ( const ax of intf.getOwnAxioms() ) {
+      if ( ! ax || ! ax.name || done.has(ax.name) || typeof ax.code === 'undefined' && ! /Method/.test(ax.cls_ && ax.cls_.id) ) continue;
+      done.add(ax.name);
+      out.push(`${ind}  ${q(ax.name)}(...args: any[]): any;`);
+    }
+  }
+  out.push(`${ind}}`);
+
+  // 2. The args: what you may pass to create({...}). No index signature,
+  //    so a wrong key is an error.
+  out.push(`${ind}interface ${name}$Args${pid ? ` extends ${pid}$Args` : ''} {`);
+  for ( const p of props ) out.push(`${ind}  ${q(p.name)}?: ${TYPES[p.cls_.id] || 'any'};`);
+  out.push(`${ind}}`);
+
+  // 3. The class object itself.
+  out.push(`${ind}const ${name}: foam.$Class<${name}, ${name}$Args>;`);
+  return out;
+}
+
+function emit(node, ind) {
+  const out = [];
+  for ( const key of Object.keys(node).sort() ) {
+    const v = node[key];
+    if ( v.__cls ) { out.push(...emitClass(key, v.__cls, ind)); continue; }
+    out.push(`${ind}namespace ${key} {`, ...emit(v, ind + '  '), `${ind}}`);
+  }
+  return out;
+}
+
+const lines = [
+  '// GENERATED by gen-types.js from live FOAM models. Do not edit.',
+  '',
+  '// Class id -> instance type. This is how foam.CLASS finds the type of `this`.',
+  'interface $Instances {',
+  ...known.map(id => `  ${q(id)}: ${id};`),
+  '}',
+  '',
+  'declare namespace foam {',
+  '  // Things every FOAM object has that are not axioms.',
+  '  interface $Base {',
+  '    SUPER(...args: any[]): any;',
+  '    cls_: any;',
+  '    model_: any;',
+  '    __context__: any;',
+  '    __subContext__: any;',
+  '    instance_: any;',
+  '    private_: any;',
+  '  }',
+  '  interface $Class<T, A> {',
+  '    id: string;',
+  '    name: string;',
+  '    create(args?: A, ctx?: any): T;',
+  '    isInstance(o: any): o is T;',
+  '    [key: string]: any;',
+  '  }',
+  '',
+  '  // `this` for a model = the generated instance type for "<package>.<name>".',
+  '  // Unknown class -> any (no checking, no false errors).',
+  '  type $This<P, N> =',
+  '    `${P & string}.${N & string}` extends keyof $Instances',
+  '      ? $Instances[`${P & string}.${N & string}`] : any;',
+  '  type $Fn<T> = (this: T, ...args: any[]) => any;',
+  '  interface $Member<T> { name: string; code?: $Fn<T>; [key: string]: any; }',
+  '  interface $Prop<T> {',
+  '    name: string;',
+  '    factory?: $Fn<T>; getter?: $Fn<T>; setter?: $Fn<T>; expression?: (...args: any[]) => any;',
+  '    preSet?: $Fn<T>; postSet?: $Fn<T>; adapt?: $Fn<T>; assertValue?: $Fn<T>;',
+  '    [key: string]: any;',
+  '  }',
+  '  interface $Model<T> {',
+  '    properties?: Array<string | [string, any] | $Prop<T>>;   // [name, default] shorthand',
+  '    methods?:    Array<$Fn<T> | $Member<T>>;',
+  '    listeners?:  Array<$Fn<T> | $Member<T>>;',
+  '    actions?:    Array<$Fn<T> | $Member<T>>;',
+  '    [key: string]: any;',
+  '  }',
+  '  function CLASS<const P extends string, const N extends string>(',
+  '    model: { package?: P; name?: N } & $Model<$This<P, N>>): void;',
+  '  function lookup(id: string, opt?: boolean): any;',
+  '  function assert(cond: any, ...msg: any[]): void;',
+  // Other things on the foam object (foam.Function, foam.INTERFACE, ...).
+  ...Object.keys(foam).filter(k => ! tree.foam[k] && /^[A-Za-z_$][\w$]*$/.test(k) &&
+      ! ['CLASS', 'lookup', 'assert'].includes(k)).sort().map(k => `  const ${k}: any;`),
+  ...emit(tree.foam, '  '),
+  '}',
+  ...Object.keys(tree).filter(k => k !== 'foam').sort().flatMap(k =>
+    [ '', `declare namespace ${k} {`, ...emit(tree[k], '  '), '}' ]),
+  '',
+];
+fs.writeFileSync(path.join(__dirname, 'foam.d.ts'), lines.join('\n'));
+console.log(`wrote foam.d.ts: ${known.length} classes, ${lines.length} lines`);

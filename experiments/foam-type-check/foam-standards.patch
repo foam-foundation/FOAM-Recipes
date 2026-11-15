@@ -1,0 +1,66 @@
+--- a/src/foam/parse/parse.js
++++ b/src/foam/parse/parse.js
+@@ -1215,6 +1215,11 @@
+     {
+       class: 'Boolean',
+       name: 'debug'
++    },
++    {
++      // Cache of the looked-up symbol.
++      name: 'parser',
++      class: 'Simple'
+     }
+   ],
+ 
+@@ -1403,9 +1408,9 @@
+      * Create a parser that attaches a message.
+      * Message is collected when the parser succeeds (via apply callback).
+      *
+-     * @param {Parser} p - The parser to wrap
++     * @param {Object} p - The parser to wrap
+      * @param {*} m - Message to attach (can be any value - string, object, etc.)
+-     * @returns {Msg} Parser decorator with message
++     * @returns {foam.parse.Msg} Parser decorator with message
+      *
+      * Usage in grammar:
+      *   msg(eof(), 'File is empty')
+@@ -1670,16 +1675,16 @@
+ 
+       var trap = foam.parse.TrapPStream.create();
+ 
+-      var ps = foam.parse.StringPStream.create();
++      var charPs = foam.parse.StringPStream.create();
+       for ( var i = 0 ; i <= 255 ; i++ ) {
+-        var str = String.fromCodePoint(i);
+-        ps.setString(str);
+-        trap.delegate = ps;
++        var ch = String.fromCodePoint(i);
++        charPs.setString(ch);
++        trap.delegate = charPs;
+         try {
+           trap.apply(lastError[1], lastError[2]);
+         } catch ( e ) {
+           if ( e === "trap" )
+-            validChars.push(str);
++            validChars.push(ch);
+           else
+             throw e;
+         }
+@@ -1808,9 +1813,15 @@
+         if (this.withArgs) {
+           symbols = foam.Function.withArgs(this.symbols, language);
+         } else {
+-          with(foam.lookup(this.language).create()) {
+-            symbols = eval('(' + this.symbols.toString() + ')()');
++          // Same effect as with(language) { eval(...) }, without 'with':
++          // pass every method of the language in as a named argument.
++          var names = [];
++          for ( var k in language ) {
++            if ( typeof language[k] === 'function' && /^[A-Za-z_$][\w$]*$/.test(k) ) names.push(k);
+           }
++          symbols = Function.apply(null, names.concat(
++            'return (' + this.symbols.toString() + ')()'
++          )).apply(null, names.map(function(n) { return language[n].bind(language); }));
+         }
+       } else {
+         symbols = this.symbols;

@@ -13,11 +13,17 @@ foam/lang/AxiomArray
 foam/lang/EndBoot
 foam/pattern/Faceted
 foam/lang/types
+foam/lang/Constant
 foam/lang/FObjectArray
 foam/lang/ImportsExports
 foam/lang/Requires
 foam/lang/Slot
+foam/lang/Implements
 foam/lang/Interface
 foam/pattern/Singleton
+foam/parse/JSPStream
 foam/parse/StringPStream
+foam/parse/ErrorReportingPStream
+foam/parse/TrapPStream
+foam/parse/InvalidPStream
 foam/parse/parse
