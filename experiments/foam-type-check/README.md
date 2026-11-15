@@ -1,4 +1,57 @@
-# FOAM type-check experiment
+# FOAM type check
+
+A type checker for FOAM model code. It uses the TypeScript checker on your plain
+`.js` files. It rewrites nothing and needs no change to foam3.
+
+Status: an experiment. Tested on one small app (this repo).
+
+## Use it on your app
+
+What you need:
+
+- Node.
+- A FOAM app with foam3 at `<app>/foam3` and a `pom.js` at `<app>/pom.js`.
+- No Java, no build, no running server.
+
+Set up:
+
+1. Copy this folder into your app (any place).
+2. Run `npm install` in it (this installs TypeScript).
+3. Edit `foam-check.config.json`:
+   - `app`: the app folder, relative to this folder.
+   - `package`: the package prefix the style rules apply to.
+   - `sources`: the folders to check, relative to the app folder.
+4. Run `node check.js`.
+
+What `node check.js` does (about 5 seconds here):
+
+1. Loads FOAM and your app in Node and writes `app.d.ts`, one file of types for every class.
+2. Reports failed FOAM assertions and broken style rules for your package.
+3. Runs the TypeScript checker on your sources. Check only.
+
+Exit code 0 means no problems. Exit code 1 means problems, printed.
+
+The four style rules (they are what makes the check useful):
+
+- Every property has a `class`.
+- A method that takes arguments uses the object form:
+  `{ name: 'f', args: 'String a, Int b', code: function(a, b) { ... } }`.
+- An import says its type and has a `key`:
+  `{ name: 'notify', key: 'notify', type: 'Function' }`.
+- A DAO import says what it holds:
+  `{ name: 'recipeDAO', key: 'recipeDAO', type: 'foam.dao.DAO', of: 'com.foamdev.cook.Recipe' }`.
+
+Expect many errors on old code that does not follow the rules. Convert bit by bit.
+
+Not checked: null values, the context, relationship properties, `dynamic(...)`
+arguments, listener and action arguments, classes with `refines:` or no package,
+Java, CSS, journals.
+
+Run it after each edit in Claude Code: see "Check after each edit" at the end.
+
+The rest of this file is the log of the experiment, oldest first.
+
+# Experiment log
 
 Question: can the TypeScript checker catch FOAM mistakes without rewriting any FOAM code?
 
@@ -219,3 +272,31 @@ Results:
 - Grammar slice unchanged (9 planted, 14 on real source).
 
 Limit: `end()` is typed as a plain Element, not as the real parent. A view's own method called after `end()` would be a false alarm. None in the tutorial app.
+
+## Check after each edit (Claude Code hook)
+
+`.claude/settings.json` in the app runs `node check.js --hook` after every Edit or Write:
+
+    {
+      "hooks": {
+        "PostToolUse": [
+          {
+            "matcher": "Edit|Write",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"$CLAUDE_PROJECT_DIR\"/experiments/foam-type-check/check.js --hook",
+                "timeout": 60,
+                "statusMessage": "FOAM type check"
+              }
+            ]
+          }
+        ]
+      }
+    }
+
+- It only acts on `.js` files inside the `sources` folders. Other files: nothing happens.
+- Problems go back to Claude as an error, so Claude fixes them in the same turn.
+- Tested: a clean file passes; a wrong method name and an import with no `key`/`of`
+  were both reported; it fired live on a real edit.
+- Turn off: `/hooks` in Claude Code, or delete the entry in `.claude/settings.json`.

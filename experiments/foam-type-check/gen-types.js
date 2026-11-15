@@ -455,6 +455,7 @@ if ( process.env.FOAM_STYLE ) {
         found.push(`${id}.${m.name}(): argument has no type`);
     if ( foam.lang.Import ) for ( const im of cls.getOwnAxiomsByClass(foam.lang.Import) )
       if ( typeof im.type !== 'string' && typeof im.of !== 'string' ) found.push(`${id}.${im.name}: import has no type`);
+      else if ( im.type === 'foam.dao.DAO' && typeof im.of !== 'string' ) found.push(`${id}.${im.name}: DAO import does not say what it holds (add of:)`);
   }
   console.log(found.join('\n'));
   console.log(`style: ${found.length} findings in ${process.env.FOAM_STYLE}`);

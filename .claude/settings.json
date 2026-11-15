@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/experiments/foam-type-check/check.js --hook",
+            "timeout": 60,
+            "statusMessage": "FOAM type check"
+          }
+        ]
+      }
+    ]
+  }
+}
