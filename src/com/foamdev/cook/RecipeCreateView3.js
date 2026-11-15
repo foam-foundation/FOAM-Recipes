@@ -16,10 +16,10 @@ foam.CLASS({
     screen no longer builds step fields or ingredient rows itself.`,
 
   imports: [
-    'recipeDAO',
-    'recipeStepDAO',
-    'notify',
-    'routeTo'
+    { name: 'recipeDAO', key: 'recipeDAO', type: 'foam.dao.DAO' },
+    { name: 'recipeStepDAO', key: 'recipeStepDAO', type: 'foam.dao.DAO' },
+    { name: 'notify', key: 'notify', type: 'Function' },
+    { name: 'routeTo', key: 'routeTo', type: 'Function' }
   ],
 
   requires: [
@@ -187,24 +187,33 @@ foam.CLASS({
         .end();
     },
 
-    async function removeStep(index) {
-      var step = this.steps[index];
+    {
+      name: 'removeStep',
+      args: 'Int index',
+      async: true,
+      code: async function(index) {
+        var step = this.steps[index];
 
-      // Drop it from the list first (and re-rank the rest).
-      var newSteps = [...this.steps];
-      newSteps.splice(index, 1);
-      newSteps.forEach((s, i) => s.rank = i + 1);
-      this.steps = newSteps;
+        // Drop it from the list first (and re-rank the rest).
+        var newSteps = [...this.steps];
+        newSteps.splice(index, 1);
+        newSteps.forEach((s, i) => s.rank = i + 1);
+        this.steps = newSteps;
 
-      // The ingredient picker persists a step as soon as you attach an amount to it,
-      // so a removed step may already be in the DAO (unlinked, recipe == 0). Delete it
-      // and its junction rows so it doesn't linger as an orphan.
-      await this.deleteStep(step);
+        // The ingredient picker persists a step as soon as you attach an amount to it,
+        // so a removed step may already be in the DAO (unlinked, recipe == 0). Delete it
+        // and its junction rows so it doesn't linger as an orphan.
+        await this.deleteStep(step);
+      }
     },
 
     // Delete a persisted step and the *:* junction rows tying it to its ingredient
     // amounts. The IngredientAmounts themselves are kept — they're reusable.
-    async function deleteStep(step) {
+    {
+      name: 'deleteStep',
+      args: 'com.foamdev.cook.RecipeStep step',
+      async: true,
+      code: async function(step) {
       if ( ! step || ! step.id ) return;
 
       var sink = await step.ingredientAmounts.dao.select();
@@ -213,6 +222,7 @@ foam.CLASS({
       }
 
       await this.recipeStepDAO.remove(step);
+      }
     },
 
     async function cancel() {

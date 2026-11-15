@@ -71,23 +71,33 @@ foam.CLASS({
     },
 
     // Persist editSteps linked to recipeId, in list order (recipeId is only known after put).
-    async function saveSteps(x, recipeId) {
-      var steps = this.editSteps || [];
-      for ( var i = 0 ; i < steps.length ; i++ ) {
-        steps[i].recipe = recipeId;
-        steps[i].rank   = i + 1;
-        await x.recipeStepDAO.put(steps[i]);
+    {
+      name: 'saveSteps',
+      args: 'Context x, Long recipeId',
+      async: true,
+      code: async function(x, recipeId) {
+        var steps = this.editSteps || [];
+        for ( var i = 0 ; i < steps.length ; i++ ) {
+          steps[i].recipe = recipeId;
+          steps[i].rank   = i + 1;
+          await x.recipeStepDAO.put(steps[i]);
+        }
       }
     },
 
     // Cancel cleanup: delete steps that got persisted (e.g. by the amounts picker) but
     // weren't pre-existing. On create loadedStepIds is empty, so all persisted steps go.
-    async function discardSteps(x) {
-      var loaded = this.loadedStepIds || [];
-      var steps  = this.editSteps || [];
-      for ( var i = 0 ; i < steps.length ; i++ ) {
-        var step = steps[i];
-        if ( step.id && loaded.indexOf(step.id) === -1 ) await step.removeWithJunctions(x);
+    {
+      name: 'discardSteps',
+      args: 'Context x',
+      async: true,
+      code: async function(x) {
+        var loaded = this.loadedStepIds || [];
+        var steps  = this.editSteps || [];
+        for ( var i = 0 ; i < steps.length ; i++ ) {
+          var step = steps[i];
+          if ( step.id && loaded.indexOf(step.id) === -1 ) await step.removeWithJunctions(x);
+        }
       }
     }
   ],

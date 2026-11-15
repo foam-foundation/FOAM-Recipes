@@ -12,12 +12,12 @@ foam.CLASS({
   documentation: 'View for creating a new recipe with steps and ingredients',
 
   imports: [
-    'recipeDAO',
-    'recipeStepDAO',
-    'ingredientAmountDAO',
-    'ingredientDAO',
-    'notify',
-    'routeTo'
+    { name: 'recipeDAO', key: 'recipeDAO', type: 'foam.dao.DAO' },
+    { name: 'recipeStepDAO', key: 'recipeStepDAO', type: 'foam.dao.DAO' },
+    { name: 'ingredientAmountDAO', key: 'ingredientAmountDAO', type: 'foam.dao.DAO' },
+    { name: 'ingredientDAO', key: 'ingredientDAO', type: 'foam.dao.DAO' },
+    { name: 'notify', key: 'notify', type: 'Function' },
+    { name: 'routeTo', key: 'routeTo', type: 'Function' }
   ],
 
   requires: [
@@ -332,155 +332,176 @@ foam.CLASS({
         .end();
     },
 
-    function removeStep(index) {
-      var newSteps = [...this.steps];
-      newSteps.splice(index, 1);
-      // Re-rank remaining steps
-      newSteps.forEach((s, i) => s.rank = i + 1);
-      this.steps = newSteps;
+    {
+      name: 'removeStep',
+      args: 'Int index',
+      code: function(index) {
+        var newSteps = [...this.steps];
+        newSteps.splice(index, 1);
+        // Re-rank remaining steps
+        newSteps.forEach((s, i) => s.rank = i + 1);
+        this.steps = newSteps;
 
-      // Update ingredients map
-      var newMap = {};
-      Object.keys(this.stepIngredients).forEach(key => {
-        var k = parseInt(key);
-        if ( k < index ) newMap[k] = this.stepIngredients[k];
-        else if ( k > index ) newMap[k - 1] = this.stepIngredients[k];
-      });
-      this.stepIngredients = newMap;
+        // Update ingredients map
+        var newMap = {};
+        Object.keys(this.stepIngredients).forEach(key => {
+          var k = parseInt(key);
+          if ( k < index ) newMap[k] = this.stepIngredients[k];
+          else if ( k > index ) newMap[k - 1] = this.stepIngredients[k];
+        });
+        this.stepIngredients = newMap;
+      }
     },
 
-    function addIngredient(stepIndex) {
-      var ia = this.IngredientAmount.create({
-        amount: 1,
-        unit: com.foamdev.cook.Unit.CUP
-      });
-      var newMap = Object.assign({}, this.stepIngredients);
-      newMap[stepIndex] = [...(newMap[stepIndex] || []), ia];
-      this.stepIngredients = newMap;
+    {
+      name: 'addIngredient',
+      args: 'Int stepIndex',
+      code: function(stepIndex) {
+        var ia = this.IngredientAmount.create({
+          amount: 1,
+          unit: com.foamdev.cook.Unit.CUP
+        });
+        var newMap = Object.assign({}, this.stepIngredients);
+        newMap[stepIndex] = [...(newMap[stepIndex] || []), ia];
+        this.stepIngredients = newMap;
+      }
     },
 
-    function removeIngredient(stepIndex, iaIndex) {
-      var newMap = Object.assign({}, this.stepIngredients);
-      var arr = [...(newMap[stepIndex] || [])];
-      arr.splice(iaIndex, 1);
-      newMap[stepIndex] = arr;
-      this.stepIngredients = newMap;
+    {
+      name: 'removeIngredient',
+      args: 'Int stepIndex, Int iaIndex',
+      code: function(stepIndex, iaIndex) {
+        var newMap = Object.assign({}, this.stepIngredients);
+        var arr = [...(newMap[stepIndex] || [])];
+        arr.splice(iaIndex, 1);
+        newMap[stepIndex] = arr;
+        this.stepIngredients = newMap;
 
-      // Clean up ingredient names and categories - remove this entry and re-index subsequent ones
-      var newNames = {};
-      var newCats = {};
-      Object.keys(this.ingredientNames).forEach(key => {
-        var parts = key.split('-');
-        var si = parseInt(parts[0]);
-        var ii = parseInt(parts[1]);
-        if ( si === stepIndex ) {
-          if ( ii < iaIndex ) {
+        // Clean up ingredient names and categories - remove this entry and re-index subsequent ones
+        var newNames = {};
+        var newCats = {};
+        Object.keys(this.ingredientNames).forEach(key => {
+          var parts = key.split('-');
+          var si = parseInt(parts[0]);
+          var ii = parseInt(parts[1]);
+          if ( si === stepIndex ) {
+            if ( ii < iaIndex ) {
+              newNames[key] = this.ingredientNames[key];
+              if ( this.ingredientCategories[key] ) newCats[key] = this.ingredientCategories[key];
+            } else if ( ii > iaIndex ) {
+              var newKey = si + '-' + (ii - 1);
+              newNames[newKey] = this.ingredientNames[key];
+              if ( this.ingredientCategories[key] ) newCats[newKey] = this.ingredientCategories[key];
+            }
+          } else {
             newNames[key] = this.ingredientNames[key];
             if ( this.ingredientCategories[key] ) newCats[key] = this.ingredientCategories[key];
-          } else if ( ii > iaIndex ) {
-            var newKey = si + '-' + (ii - 1);
-            newNames[newKey] = this.ingredientNames[key];
-            if ( this.ingredientCategories[key] ) newCats[newKey] = this.ingredientCategories[key];
           }
-        } else {
-          newNames[key] = this.ingredientNames[key];
-          if ( this.ingredientCategories[key] ) newCats[key] = this.ingredientCategories[key];
-        }
-      });
-      this.ingredientNames = newNames;
-      this.ingredientCategories = newCats;
+        });
+        this.ingredientNames = newNames;
+        this.ingredientCategories = newCats;
+      }
     },
 
-    function openNewIngredientPopup(stepIndex, iaIndex) {
-      var self    = this;
-      var nameKey = stepIndex + '-' + iaIndex;
-      var draft   = this.Ingredient.create({}, this);
-      var popup   = this.Popup.create({}, this);
+    {
+      name: 'openNewIngredientPopup',
+      args: 'Int stepIndex, Int iaIndex',
+      code: function(stepIndex, iaIndex) {
+        var self    = this;
+        var nameKey = stepIndex + '-' + iaIndex;
+        var draft   = this.Ingredient.create({}, this);
+        var popup   = this.Popup.create({}, this);
 
-      popup
-        .start().addClass(this.myClass('popup'))
-          .start().addClass(this.myClass('popup-title')).add('New Ingredient').end()
-          .start().addClass(this.myClass('field'))
-            .start('label').addClass(this.myClass('field-label')).add('Name').end()
-            .tag({ class: 'foam.u2.TextField', data$: draft.name$ })
-          .end()
-          .start().addClass(this.myClass('field'))
-            .start('label').addClass(this.myClass('field-label')).add('Category').end()
-            .tag({
-              class: 'foam.u2.view.ChoiceView',
-              placeholder: 'Category',
-              choices: com.foamdev.cook.IngredientCategory.VALUES.map(c => [c, c.label]),
-              data$: draft.category$
-            })
-          .end()
-          .start().addClass(this.myClass('actions'))
-            .start('button')
-              .addClass(this.myClass('btn'))
-              .addClass(this.myClass('btn-primary'))
-              .add('Add')
-              .on('click', function() {
-                var name = (draft.name || '').trim();
-                if ( ! name ) { popup.close(); return; }
-
-                // Make the new ingredient selectable in the dropdowns.
-                if ( ! self.availableIngredients.some(i => i.name === name) ) {
-                  self.availableIngredients = [...self.availableIngredients, draft];
-                }
-
-                // Select it for this row and remember its category.
-                var names = Object.assign({}, self.ingredientNames);
-                names[nameKey] = name;
-                self.ingredientNames = names;
-
-                var cats = Object.assign({}, self.ingredientCategories);
-                cats[nameKey] = draft.category ? draft.category.name : '';
-                self.ingredientCategories = cats;
-
-                // Re-render the step list so the new option shows and is selected.
-                // The map contents changed in place, and Map properties compare by
-                // value — so a shallow copy would compare equal and not fire. Bump a
-                // version counter the slot depends on instead.
-                self.ingredientVersion++;
-                popup.close();
+        popup
+          .start().addClass(this.myClass('popup'))
+            .start().addClass(this.myClass('popup-title')).add('New Ingredient').end()
+            .start().addClass(this.myClass('field'))
+              .start('label').addClass(this.myClass('field-label')).add('Name').end()
+              .tag({ class: 'foam.u2.TextField', data$: draft.name$ })
+            .end()
+            .start().addClass(this.myClass('field'))
+              .start('label').addClass(this.myClass('field-label')).add('Category').end()
+              .tag({
+                class: 'foam.u2.view.ChoiceView',
+                placeholder: 'Category',
+                choices: com.foamdev.cook.IngredientCategory.VALUES.map(c => [c, c.label]),
+                data$: draft.category$
               })
             .end()
-            .start('button')
-              .addClass(this.myClass('btn'))
-              .addClass(this.myClass('btn-secondary'))
-              .add('Cancel')
-              .on('click', () => popup.close())
-            .end()
-          .end()
-        .end();
+            .start().addClass(this.myClass('actions'))
+              .start('button')
+                .addClass(this.myClass('btn'))
+                .addClass(this.myClass('btn-primary'))
+                .add('Add')
+                .on('click', function() {
+                  var name = (draft.name || '').trim();
+                  if ( ! name ) { popup.close(); return; }
 
-      this.add(popup);
+                  // Make the new ingredient selectable in the dropdowns.
+                  if ( ! self.availableIngredients.some(i => i.name === name) ) {
+                    self.availableIngredients = [...self.availableIngredients, draft];
+                  }
+
+                  // Select it for this row and remember its category.
+                  var names = Object.assign({}, self.ingredientNames);
+                  names[nameKey] = name;
+                  self.ingredientNames = names;
+
+                  var cats = Object.assign({}, self.ingredientCategories);
+                  cats[nameKey] = draft.category ? draft.category.name : '';
+                  self.ingredientCategories = cats;
+
+                  // Re-render the step list so the new option shows and is selected.
+                  // The map contents changed in place, and Map properties compare by
+                  // value — so a shallow copy would compare equal and not fire. Bump a
+                  // version counter the slot depends on instead.
+                  self.ingredientVersion++;
+                  popup.close();
+                })
+              .end()
+              .start('button')
+                .addClass(this.myClass('btn'))
+                .addClass(this.myClass('btn-secondary'))
+                .add('Cancel')
+                .on('click', () => popup.close())
+              .end()
+            .end()
+          .end();
+
+        this.add(popup);
+      }
     },
 
-    async function findOrCreateIngredient(name, category) {
-      if ( ! name || ! name.trim() ) return null;
+    {
+      name: 'findOrCreateIngredient',
+      args: 'String name, String category',
+      async: true,
+      code: async function(name, category) {
+        if ( ! name || ! name.trim() ) return null;
 
-      name = name.trim();
+        name = name.trim();
 
-      // Search for existing ingredient by name
-      var sink = await this.ingredientDAO
-        .where(foam.mlang.predicate.Eq.create({
-          arg1: com.foamdev.cook.Ingredient.NAME,
-          arg2: name
-        }))
-        .select();
+        // Search for existing ingredient by name
+        var sink = await this.ingredientDAO
+          .where(foam.mlang.predicate.Eq.create({
+            arg1: com.foamdev.cook.Ingredient.NAME,
+            arg2: name
+          }))
+          .select();
 
-      if ( sink.array.length > 0 ) {
-        return sink.array[0];
+        if ( sink.array.length > 0 ) {
+          return sink.array[0];
+        }
+
+        // Create new ingredient with category
+        var ingredient = com.foamdev.cook.Ingredient.create({
+          name: name
+        });
+        if ( category ) {
+          ingredient.category = com.foamdev.cook.IngredientCategory[category];
+        }
+        return await this.ingredientDAO.put(ingredient);
       }
-
-      // Create new ingredient with category
-      var ingredient = com.foamdev.cook.Ingredient.create({
-        name: name
-      });
-      if ( category ) {
-        ingredient.category = com.foamdev.cook.IngredientCategory[category];
-      }
-      return await this.ingredientDAO.put(ingredient);
     },
 
     async function saveRecipe() {

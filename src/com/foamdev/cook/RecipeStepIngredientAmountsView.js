@@ -43,8 +43,8 @@ foam.CLASS({
   ],
 
   imports: [
-    'ingredientAmountDAO',
-    'recipeStepDAO'
+    { name: 'ingredientAmountDAO', key: 'ingredientAmountDAO', type: 'foam.dao.DAO' },
+    { name: 'recipeStepDAO', key: 'recipeStepDAO', type: 'foam.dao.DAO' }
   ],
 
   properties: [
@@ -167,80 +167,99 @@ foam.CLASS({
 
     // Details / edit popup for a single amount. In VIEW mode it's read-only; in edit
     // mode we edit a clone and only write it back on Save, so Cancel discards changes.
-    function openDetails(ia) {
-      var self = this;
-      var editing = this.mode === foam.u2.DisplayMode.RW;
-      var obj = editing ? ia.clone(this) : ia;
-      var popup = this.Popup.create({}, this);
+    {
+      name: 'openDetails',
+      args: 'com.foamdev.cook.IngredientAmount ia',
+      code: function(ia) {
+        var self = this;
+        var editing = this.mode === foam.u2.DisplayMode.RW;
+        var obj = editing ? ia.clone(this) : ia;
+        var popup = this.Popup.create({}, this);
 
-      popup
-        .start().addClass(this.myClass('popup'))
-          .start().addClass(this.myClass('popup-title'))
-            .add(editing ? 'Edit Ingredient Amount' : 'Ingredient Amount')
-          .end()
-          .startContext({
-            data: obj,
-            controllerMode: editing ? this.ControllerMode.EDIT : this.ControllerMode.VIEW
-          })
-            .tag({
-              class: 'foam.u2.detail.TabbedDetailView',
-              data: obj
-            })
-          .endContext()
-          .start().addClass(this.myClass('popup-actions'))
-            .callIf(editing, function() {
-              this.start('button')
-                .addClass(self.myClass('btn')).addClass(self.myClass('btn-primary'))
-                .add('Save')
-                .on('click', async function() {
-                  if ( obj.errors_ ) return;   // amount > 0 + ingredient required
-                  await self.ingredientAmountDAO.put(obj);
-                  self.invalidate = true;           // refresh the row label
-                  popup.close();
-                })
-              .end();
-            })
-            .start('button')
-              .addClass(this.myClass('btn')).addClass(this.myClass('btn-secondary'))
-              .add(editing ? 'Cancel' : 'Close')
-              .on('click', () => popup.close())
+        popup
+          .start().addClass(this.myClass('popup'))
+            .start().addClass(this.myClass('popup-title'))
+              .add(editing ? 'Edit Ingredient Amount' : 'Ingredient Amount')
             .end()
-          .end()
-        .end();
+            .startContext({
+              data: obj,
+              controllerMode: editing ? this.ControllerMode.EDIT : this.ControllerMode.VIEW
+            })
+              .tag({
+                class: 'foam.u2.detail.TabbedDetailView',
+                data: obj
+              })
+            .endContext()
+            .start().addClass(this.myClass('popup-actions'))
+              .callIf(editing, function() {
+                this.start('button')
+                  .addClass(self.myClass('btn')).addClass(self.myClass('btn-primary'))
+                  .add('Save')
+                  .on('click', async function() {
+                    if ( obj.errors_ ) return;   // amount > 0 + ingredient required
+                    await self.ingredientAmountDAO.put(obj);
+                    self.invalidate = true;           // refresh the row label
+                    popup.close();
+                  })
+                .end();
+              })
+              .start('button')
+                .addClass(this.myClass('btn')).addClass(this.myClass('btn-secondary'))
+                .add(editing ? 'Cancel' : 'Close')
+                .on('click', () => popup.close())
+              .end()
+            .end()
+          .end();
 
-      popup.open();
+        popup.open();
+      }
     },
 
-    async function attachExisting(id) {
-      var step = this.__context__.objData;
-      if ( ! step ) throw new Error('RecipeStepIngredientAmountsView: objData not in context');
-      var ia = await this.ingredientAmountDAO.find(id);
-      this.selectedId = 0;   // reset the dropdown for the next pick
-      if ( ! ia ) return;
+    {
+      name: 'attachExisting',
+      args: 'Long id',
+      async: true,
+      code: async function(id) {
+        var step = this.__context__.objData;
+        if ( ! step ) throw new Error('RecipeStepIngredientAmountsView: objData not in context');
+        var ia = await this.ingredientAmountDAO.find(id);
+        this.selectedId = 0;   // reset the dropdown for the next pick
+        if ( ! ia ) return;
 
-      await this.ensureStepSaved(step);
-      await step.ingredientAmounts.add(ia);   // create the junction row
-      this.invalidate = true;
+        await this.ensureStepSaved(step);
+        await step.ingredientAmounts.add(ia);   // create the junction row
+        this.invalidate = true;
+      }
     },
 
-    async function removeAmount(ia) {
-      var step = this.__context__.objData;
-      if ( ! step ) throw new Error('RecipeStepIngredientAmountsView: objData not in context');
-      // Deletes the *:* junction row only — the IngredientAmount is left intact so it
-      // can still be used by other steps.
-      await step.ingredientAmounts.remove(ia);
-      this.invalidate = true;
+    {
+      name: 'removeAmount',
+      args: 'com.foamdev.cook.IngredientAmount ia',
+      async: true,
+      code: async function(ia) {
+        var step = this.__context__.objData;
+        if ( ! step ) throw new Error('RecipeStepIngredientAmountsView: objData not in context');
+        // Deletes the *:* junction row only — the IngredientAmount is left intact so it
+        // can still be used by other steps.
+        await step.ingredientAmounts.remove(ia);
+        this.invalidate = true;
+      }
     },
 
     // Persist the step if it hasn't been yet, adopting the assigned id in place so the
     // surrounding create/Save flow just updates this same record. Returns the step, now
     // guaranteed to have an id the junction can reference.
-    async function ensureStepSaved(step) {
-      if ( ! step.id ) {
-        var saved = await this.recipeStepDAO.put(step);
-        step.id = saved.id;
+    {
+      name: 'ensureStepSaved',
+      args: 'com.foamdev.cook.RecipeStep step',
+      async: true,
+      code: async function(step) {
+        if ( ! step.id ) {
+          var saved = await this.recipeStepDAO.put(step);
+          step.id = saved.id;
+        }
+        return step;
       }
-      return step;
     },
 
     function createIngredientAmount() {

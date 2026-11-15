@@ -43,13 +43,18 @@ foam.CLASS({
     // Delete this step's *:* junction rows (the IngredientAmounts are reusable, so
     // they're kept), then the step itself. Used when removing a step in edit and when
     // cleaning up a cancelled create. x supplies recipeStepDAO.
-    async function removeWithJunctions(x) {
-      if ( ! this.id ) return;
-      var sink = await this.ingredientAmounts.dao.select();
-      for ( var i = 0 ; i < sink.array.length ; i++ ) {
-        await this.ingredientAmounts.remove(sink.array[i]);
+    {
+      name: 'removeWithJunctions',
+      args: 'Context x',
+      async: true,
+      code: async function(x) {
+        if ( ! this.id ) return;
+        var sink = await this.ingredientAmounts.dao.select();
+        for ( var i = 0 ; i < sink.array.length ; i++ ) {
+          await this.ingredientAmounts.remove(sink.array[i]);
+        }
+        await x.recipeStepDAO.remove(this);
       }
-      await x.recipeStepDAO.remove(this);
     }
   ]
 })

@@ -127,11 +127,16 @@ foam.CLASS({
       this.data.editSteps = [ ...this.data.editSteps, step ];
     },
 
-    async function removeStep(step) {
-      var arr = this.data.editSteps.filter(s => s !== step);
-      arr.forEach((s, i) => s.rank = i + 1);
-      this.data.editSteps = arr;
-      if ( step.id ) await step.removeWithJunctions(this.__context__);
+    {
+      name: 'removeStep',
+      args: 'com.foamdev.cook.RecipeStep step',
+      async: true,
+      code: async function(step) {
+        var arr = this.data.editSteps.filter(s => s !== step);
+        arr.forEach((s, i) => s.rank = i + 1);
+        this.data.editSteps = arr;
+        if ( step.id ) await step.removeWithJunctions(this.__context__);
+      }
     }
   ]
 });

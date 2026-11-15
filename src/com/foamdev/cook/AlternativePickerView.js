@@ -20,7 +20,7 @@ foam.CLASS({
     empty, so TabbedDetailView keeps showing its tab.`,
 
   imports: [
-    'ingredientAmountDAO'
+    { name: 'ingredientAmountDAO', key: 'ingredientAmountDAO', type: 'foam.dao.DAO' }
   ],
 
   requires: [
@@ -48,10 +48,14 @@ foam.CLASS({
   ],
 
   methods: [
-    function fromProperty(prop) {
-      // Let ReferencePropertyView/ReferenceView wire up the standard reference
-      // selector (choices, selected value, and DAO resolution) from the property.
-      this.SUPER(prop);
+    {
+      name: 'fromProperty',
+      args: 'foam.lang.Property prop',
+      code: function(prop) {
+        // Let ReferencePropertyView/ReferenceView wire up the standard reference
+        // selector (choices, selected value, and DAO resolution) from the property.
+        this.SUPER(prop);
+      }
     },
 
     function render() {

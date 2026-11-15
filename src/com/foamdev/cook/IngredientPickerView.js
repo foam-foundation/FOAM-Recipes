@@ -18,7 +18,7 @@ foam.CLASS({
     ingredient with this picker automatically.`,
 
   imports: [
-    'ingredientDAO'
+    { name: 'ingredientDAO', key: 'ingredientDAO', type: 'foam.dao.DAO' }
   ],
 
   requires: [
@@ -47,10 +47,14 @@ foam.CLASS({
   ],
 
   methods: [
-    function fromProperty(prop) {
-      // Let ReferencePropertyView/ReferenceView wire up the standard reference
-      // selector (choices, selected value, and DAO resolution) from the property.
-      this.SUPER(prop);
+    {
+      name: 'fromProperty',
+      args: 'foam.lang.Property prop',
+      code: function(prop) {
+        // Let ReferencePropertyView/ReferenceView wire up the standard reference
+        // selector (choices, selected value, and DAO resolution) from the property.
+        this.SUPER(prop);
+      }
     },
 
     function render() {

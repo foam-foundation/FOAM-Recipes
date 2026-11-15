@@ -20,7 +20,7 @@ foam.CLASS({
     'com.foamdev.cook.Unit'
   ],
 
-  imports: ['conversionService'],
+  imports: [ { name: 'conversionService', key: 'conversionService', type: 'com.foamdev.cook.ConversionService' } ],
 
   sections: [
     { name: 'converter', title: '' }
