@@ -7,19 +7,20 @@ Status: an experiment. Tested on one small app (this repo).
 
 ## Use it
 
-The tool is now a Claude Code plugin: `plugins/foam-type-check/` in this repo.
-Its README has the setup steps. The plugin's `scripts/gen-types.js` is the copy
-to change from now on. The `gen-types.js` in this folder is kept for the log
-below (it can also load the 29-file grammar slice).
+The tool is now a Claude Code plugin in its own repository:
+https://github.com/ajeetgill/foam-type-check
 
-This repo's own settings:
+That repository is the one to change from now on. Its README has the setup
+steps. The `gen-types.js` in this folder is kept for the log below (it can also
+load the 29-file grammar slice).
 
-- `foam-check.config.json` at the repo root.
-- `.claude/settings.json` runs the plugin's `scripts/check.js --hook` after each
-  Edit or Write, so the check works here without installing the plugin.
-  If you also install the plugin here, remove that entry, or the check runs twice.
+This repo's own setting: `foam-check.config.json` at the repo root. The check
+runs here once the plugin is installed:
 
-Run by hand from the repo root: `node plugins/foam-type-check/scripts/check.js`
+    /plugin marketplace add ajeetgill/foam-type-check
+    /plugin install foam-type-check@foam-tools
+
+Run by hand: `node <path to the plugin>/scripts/check.js` from the repo root.
 
 The rest of this file is the log of the experiment, oldest first.
 
@@ -248,7 +249,8 @@ Limit: `end()` is typed as a plain Element, not as the real parent. A view's own
 ## Check after each edit, then a plugin (2026-11-15)
 
 - First a project hook ran a check script after every Edit or Write.
-- Then the tool moved into a plugin: `plugins/foam-type-check/` (hook, skill, scripts).
+- Then the tool moved into a plugin (hook, skill, scripts), first in `plugins/foam-type-check/` here,
+  then into its own repository. The copy and the project hook were removed from this repo.
 - Three changes for the plugin: the config file lives in the app, generated files
   go to `<app>/.foam-check/`, and TypeScript is found in the app.
 - Tested: clean app 0 problems; a wrong method name and an import with no
