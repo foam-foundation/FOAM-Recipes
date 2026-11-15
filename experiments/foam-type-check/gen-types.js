@@ -122,19 +122,58 @@ function tsType(t) {
 
 // A property's type. `loose` = FOAM adapts what you assign (a map becomes an
 // object, a name becomes an enum value), so reading is typed, writing is any.
+const HAS_DAO = knownSet.has('foam.dao.DAO') && knownSet.has('foam.dao.ArraySink');
+
 function propType(p) {
   const k = p.cls_.id;
   let of; try { of = p.of && (typeof p.of === 'string' ? p.of : p.of.id); } catch (e) {}
   if ( of && knownSet.has(of) ) {
     if ( k === 'foam.lang.FObjectProperty' || k === 'foam.lang.Enum' ) return { t: tsId(of), loose: true };
     if ( k === 'foam.lang.FObjectArray' ) return { t: tsId(of) + '[]', loose: true };
+    // A DAO that says what it holds: find() and select() give that class back.
+    if ( k === 'foam.dao.DAOProperty' && HAS_DAO ) return { t: `foam.$DAO<${tsId(of)}>`, loose: true };
+    // A reference holds the id of the other object, not the object.
+    if ( k === 'foam.lang.Reference' ) {
+      let idp; try { idp = foam.lookup(of).getAxiomByName('id'); } catch (e) {}
+      const t = idp && TYPES[idp.cls_.id];
+      if ( t === 'string' || t === 'number' ) return { t, loose: true, find: `$JsPromise<${tsId(of)}>` };
+    }
   }
+  if ( k === 'foam.dao.DAOProperty' && HAS_DAO ) return { t: 'foam.dao.DAO', loose: true };
+  if ( k === 'foam.lang.Date' || k === 'foam.lang.DateTime' ) return { t: '$JsDate', loose: true };
+  if ( k === 'foam.lang.Map' ) return { t: '{ [key: string]: any }', loose: true };
   return { t: TYPES[k] || 'any' };
+}
+
+// Gap 1: FOAM's own methods rarely declare a return type. Two local stand-ins:
+// (1) a method whose every `return` is `return this;` (or `return this.other(...)`
+//     where other() also returns this) returns `this`, so builder chains stay typed;
+// (2) RETURNS: a hand-written list, standing in for return types declared in FOAM.
+const RETURNS = {
+  'foam.u2.Element.start': 'foam.u2.Element',
+  'foam.u2.Element.end':   'foam.u2.Element',
+};
+const RT = new Map();
+function returnsThis(cls, code, depth) {
+  if ( RT.has(code) ) return RT.get(code);
+  RT.set(code, false);                       // guard against cycles
+  const src  = Function.prototype.toString.call(code);
+  const rets = src.match(/\breturn\b[^;}]*/g) || [];
+  const ok = rets.length > 0 && depth < 6 && rets.every(r => {
+    r = r.trim();
+    if ( r === 'return this' ) return true;
+    const m = /^return this\.([A-Za-z_$][\w$]*)\(/.exec(r);
+    if ( ! m ) return false;
+    let ax; try { ax = cls.getAxiomByName(m[1]); } catch (e) {}
+    return !! ( ax && typeof ax.code === 'function' && ax.code !== code && returnsThis(cls, ax.code, depth + 1) );
+  });
+  RT.set(code, ok);
+  return ok;
 }
 
 // A method's signature: "(a?: string, b?: any): number".
 // Every argument is optional, so only wrong types and too many arguments are errors.
-function sig(m) {
+function sig(m, cls) {
   const code = typeof m.code === 'function' ? m.code : null;
   if ( ! code ) return '(...args: any[]): any';
   const src  = Function.prototype.toString.call(code);
@@ -148,10 +187,15 @@ function sig(m) {
   }
   if ( open ) params.push('...rest: any[]');
   let ret = tsType(m.type);
-  if ( ret !== 'any' && ( m.async || /^async\b/.test(src) ) ) ret = `Promise<${ret}>`;
+  if ( ret === 'any' && cls ) {
+    if ( RETURNS[cls.id + '.' + m.name] && knownSet.has(RETURNS[cls.id + '.' + m.name]) ) ret = tsId(RETURNS[cls.id + '.' + m.name]);
+    else if ( ! /^async\b/.test(src) && returnsThis(cls, code, 0) ) ret = 'this';
+  }
+  if ( ret !== 'any' && ret !== 'this' && ( m.async || /^async\b/.test(src) ) ) ret = `$JsPromise<${ret}>`;
   return `(${params.join(', ')}): ${ret}`;
 }
 
+const PROPS   = new Map();   // class id -> member types for properties with typed hooks
 const METHODS = new Map();   // class id -> member types for methods that declare types
 const MEMBERS = new Map();   // class id -> Map(member name -> type), own and inherited
 
@@ -180,10 +224,11 @@ function emitClass(name, cls, ind) {
   const own = [], typed = [];
   for ( const m of meths ) {
     if ( props.some(p => p.name === m.name) ) continue;
-    const sg = sig(m);
+    const sg = sig(m, cls);
+    own.push(m.name);     // every method name, also Java-only and abstract ones
     if ( typeof m.code === 'function' ) {
-      own.push(m.name);
-      if ( /\?: (?!any)|\): (?!any$)/.test(sg) ) typed.push(`{ name: ${q(m.name)}; code?(this: ${tsId(cls.id)}, ${sg.slice(1).replace(/^\)/, '...none: never[])')}; [key: string]: any } & ThisType<any>`);
+      const body = sg.replace(/\): this$/, `): ${tsId(cls.id)}`);   // `this` type is not allowed in a type literal
+      if ( /\?: (?!any)|\): (?!any$)/.test(sg) ) typed.push(`{ name: ${q(m.name)}; code?(this: ${tsId(cls.id)}, ${body.slice(1).replace(/^\)/, '...none: never[])')}; [key: string]: any } & ThisType<any>`);
     }
     out.push(typeOf(m.name, sg) === sg ? `${ind}  ${q(m.name)}${sg};` : `${ind}  ${q(m.name)}: any;`);
   }
@@ -197,9 +242,13 @@ function emitClass(name, cls, ind) {
   const reqs = new Map();
   // imports that say their type: { name: 'recipeDAO', type: 'foam.dao.DAO' }
   if ( foam.lang.Import ) for ( const im of cls.getOwnAxiomsByClass(foam.lang.Import) ) {
-    const t = tsType(typeof im.type === 'string' ? im.type : typeof im.of === 'string' ? im.of : '');
+    const of = typeof im.of === 'string' ? im.of : im.of && im.of.id;
+    let t = tsType(typeof im.type === 'string' ? im.type : of || '');
+    // { name: 'recipeDAO', key: 'recipeDAO', type: 'foam.dao.DAO', of: 'com.foamdev.cook.Recipe' }
+    if ( t === 'foam.dao.DAO' && HAS_DAO && of && knownSet.has(of) ) t = `foam.$DAO<${tsId(of)}>`;
     if ( t !== 'any' ) reqs.set(im.name, t);
   }
+  for ( const p of props ) { const pt = propType(p); if ( pt.find ) reqs.set(p.name + '$find', pt.find); }
   if ( foam.lang.Requires ) for ( const r of cls.getOwnAxiomsByClass(foam.lang.Requires) )
     if ( knownSet.has(r.path) ) reqs.set(r.name, `typeof ${tsId(r.path)}`);
   // Everything else FOAM put on the prototype: requires (this.Literal),
@@ -210,6 +259,30 @@ function emitClass(name, cls, ind) {
     if ( done.has(k) ) continue;
     done.add(k);
     out.push(`${ind}  ${q(k)}: ${typeOf(k, reqs.get(k) || 'any')};`);
+  }
+  // Properties with expression / preSet / postSet: FOAM passes typed values in.
+  // expression arguments are named after properties, so each gets that property's type.
+  const isProp = t => t && t[0] !== '(' && ! t.startsWith('typeof ');
+  const C = tsId(cls.id), tp = [];
+  for ( const p of props ) {
+    const hooks = ['expression', 'preSet', 'postSet'].filter(h => typeof p[h] === 'function');
+    if ( ! hooks.length ) continue;
+    const P = isProp(mine.get(p.name)) ? mine.get(p.name) : 'any';
+    const parts = [];
+    if ( hooks.includes('expression') ) {
+      let names = []; try { names = foam.Function.argNames(p.expression); } catch (e) {}
+      const ok = names.every(n => /^[A-Za-z_$][\w$]*$/.test(n) && ! RESERVED.has(n));
+      parts.push(ok ? `expression?: (${names.map(n => `${n}?: ${isProp(mine.get(n)) ? mine.get(n) : 'any'}`).join(', ')}) => any`
+                    : 'expression?: (...args: any[]) => any');
+    } else parts.push('expression?: (...args: any[]) => any');
+    for ( const h of ['preSet', 'postSet'] )
+      parts.push(hooks.includes(h) ? `${h}?: (this: ${C}, o?: ${P}, n?: ${P}, ...rest: any[]) => any` : `${h}?: foam.$Fn<${C}>`);
+    tp.push(`{ name: ${q(p.name)}; ${parts.join('; ')}; factory?: foam.$Fn<${C}>; getter?: foam.$Fn<${C}>; setter?: foam.$Fn<${C}>; adapt?: foam.$Fn<${C}>; assertValue?: foam.$Fn<${C}>; [key: string]: any } & ThisType<any>`);
+  }
+  if ( tp.length ) {
+    const rest = props.map(p => p.name).filter(n => ! tp.some(t => t.startsWith(`{ name: ${q(n)};`)));
+    if ( rest.length ) tp.push(`foam.$Prop<${C}> & { name: ${rest.map(q).join(' | ')} }`);
+    PROPS.set(cls.id, tp);
   }
   // Methods promised by an interface (implements: [...]) but not written here,
   // e.g. the abstract parse() on AbstractParser.
@@ -276,7 +349,27 @@ const lines = [
   ...[...METHODS].map(([id, ts]) => `  ${q(id)}:\n    ${ts.join(' |\n    ')};`),
   '}',
   '',
+  '// Class id -> its properties, for classes where a property has expression / preSet / postSet.',
+  'interface $Props {',
+  ...[...PROPS].map(([id, ts]) => `  ${q(id)}:\n    ${ts.join(' |\n    ')};`),
+  '}',
+  '',
+  '// FOAM has classes named Date and Promise. These always mean the JavaScript ones.',
+  'type $JsDate = Date;',
+  'type $JsPromise<T> = Promise<T>;',
+  '',
   'declare namespace foam {',
+  ...(HAS_DAO ? [
+  '  // A DAO that is known to hold T.',
+  "  type $DAO<T> = Omit<foam.dao.DAO, 'put' | 'remove' | 'find' | 'select' | 'where' | 'orderBy' | 'skip' | 'limit' | 'inX'> & {",
+  '    put(obj: T, ...rest: any[]): $JsPromise<T>;',
+  '    remove(obj: T, ...rest: any[]): $JsPromise<T>;',
+  '    find(id: any, ...rest: any[]): $JsPromise<T>;',
+  "    select(): $JsPromise<Omit<foam.dao.ArraySink, 'array'> & { array: T[] }>;",
+  '    select<S>(sink: S, ...rest: any[]): $JsPromise<S>;',
+  '    where(...args: any[]): $DAO<T>; orderBy(...args: any[]): $DAO<T>;',
+  '    skip(n: number): $DAO<T>; limit(n: number): $DAO<T>; inX(x: any): $DAO<T>;',
+  '  };' ] : []),
   '  // Things every FOAM object has that are not axioms.',
   '  interface $Base {',
   '    SUPER(...args: any[]): any;',
@@ -312,15 +405,18 @@ const lines = [
   '  type $MethodsOf<P, N, T> =',
   '    `${P & string}.${N & string}` extends keyof $Methods',
   '      ? $Methods[`${P & string}.${N & string}`] : $Member<T>;',
-  '  interface $Model<T, M = $Member<T>> {',
-  '    properties?: Array<string | [string, any] | $Prop<T>>;   // [name, default] shorthand',
+  '  type $PropsOf<P, N, T> =',
+  '    `${P & string}.${N & string}` extends keyof $Props',
+  '      ? $Props[`${P & string}.${N & string}`] : $Prop<T>;',
+  '  interface $Model<T, M = $Member<T>, PR = $Prop<T>> {',
+  '    properties?: Array<string | [string, any] | PR>;   // [name, default] shorthand',
   '    methods?:    Array<$Fn<T> | M>;',
   '    listeners?:  Array<$Fn<T> | $Member<T>>;',
   '    actions?:    Array<$Fn<T> | $Member<T>>;',
   '    [key: string]: any;',
   '  }',
   '  function CLASS<const P extends string, const N extends string>(',
-  '    model: { package?: P; name?: N } & $Model<$This<P, N>, $MethodsOf<P, N, $This<P, N>>>): void;',
+  '    model: { package?: P; name?: N } & $Model<$This<P, N>, $MethodsOf<P, N, $This<P, N>>, $PropsOf<P, N, $This<P, N>>>): void;',
   '  function lookup(id: string, opt?: boolean): any;',
   '  function assert(cond: any, ...msg: any[]): void;',
   // Other things on the foam object (foam.Function, foam.INTERFACE, ...).

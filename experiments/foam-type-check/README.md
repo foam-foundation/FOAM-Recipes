@@ -173,3 +173,49 @@ What the run taught:
 - **An object-form import needs `key`.** `{ name, type }` alone loads, the checker passes, and the import is broken. FOAM only prints a failed assertion. The generator now prints failed assertions for the package in `FOAM_STYLE`.
 - The checker caught two mistakes I made while applying the rules: a wrong argument type (`category` is a name, not an enum value) and a mangled import.
 - The style report only counts methods written in the class's own file, not ones FOAM generates (relationship getters, client stubs).
+
+## Gaps 2, 3 and 5 (2026-11-14, local test)
+
+Generator only, plus one new rule for gap 2.
+
+- **Gap 2, what a DAO holds.** New rule: a DAO import says `of`:
+  `{ name: 'recipeDAO', key: 'recipeDAO', type: 'foam.dao.DAO', of: 'com.foamdev.cook.Recipe' }`.
+  It is typed `foam.$DAO<Recipe>`: `find()`, `put()`, `remove()` give a Recipe, `select()` gives a sink whose `array` is `Recipe[]`. A `DAOProperty` with `of:` gets the same.
+- **Gap 3, more property kinds.** `Reference` is the id type of the other class, and `name$find` is a promise of that class. `Date`/`DateTime` is a JavaScript Date. `Map` is a map. `DAOProperty` is a DAO.
+- **Gap 5, values FOAM passes in.** `expression` arguments get the type of the property they are named after. `preSet`/`postSet` get the property's type for old and new value (`$Props` in the generated file).
+
+Test on a scratch copy of the app (10 DAO imports given `of`):
+
+- Clean copy: 0 errors, 0 failed FOAM assertions.
+- 7 planted mistakes: **7 of 7 caught**. The generator from before this section catches 0 of 7.
+- Real app: still 0 errors.
+
+Not done: relationship properties (`step.ingredientAmounts.dao`), `dynamic(function(steps) {...})`, listener and action arguments. The copy with `of` was not run in a browser.
+
+## Triage of the errors on foam3/src (Opus subagent, 2026-11-14)
+
+Full report: `triage-report.md`. It covers the 2,696 errors from before the section above.
+
+- New errors since the 2,134 baseline: 574. Real bugs 55 (all opened by hand), false alarms 511 (391 verified, 120 extrapolated), unclear 8.
+- All 2,696: small generator change 23.9%, style fixes like `foam-standards.patch` 21.0%, exclude non-production folders 15.2%, `@types/node` 3.2%, `of:` naming the real class 1.4%, real bugs 20.9% (151 exact, 413 estimated), hard 9.7%, could not tell 4.6%.
+- Largest single fix: list every method in `$Methods`, not only ones with JS code: 205 false alarms.
+- Corrections to this README:
+  - FOAM does **not** set unknown `create()` keys on the object. It drops them silently, except `name$` keys, import names, and classes that override `initArgs`.
+  - "FOAM mechanisms are not a problem" is too strong. The checker misses: interfaces that list only some members, the `of:` default of FObject, `name$` keys, custom `adapt`, and enum `==` string.
+
+## Gap 1: calls into FOAM itself (2026-11-14, local test)
+
+FOAM's own methods rarely declare a return type, so a builder chain was `any` after the first call. Two local stand-ins, both in the generator, no FOAM change:
+
+- **Inferred:** a method whose every `return` is `return this;` (or `return this.other(...)` where `other` also returns this) is typed as returning `this`. 145 methods, among them `add`, `addClass`, `tag`, `style`, `on`, `attrs`, `call`, `forEach`.
+- **Hand-written list (`RETURNS`):** `foam.u2.Element.start` and `.end` return an Element. This stands in for return types declared in FOAM.
+- Also: every method name is now in `$Methods`, not only ones with JS code (the largest false-alarm group in the triage).
+
+Results:
+
+- 3 mistakes planted in builder chains: **3 of 3 caught**. Before: 0 of 3.
+- Real app: still 0 errors. App check: about 3 s (was about 1 s).
+- All of `foam3/src`: 2,804 -> 2,615. The FOAM-wide check became much slower (over a minute, not measured exactly).
+- Grammar slice unchanged (9 planted, 14 on real source).
+
+Limit: `end()` is typed as a plain Element, not as the real parent. A view's own method called after `end()` would be a false alarm. None in the tutorial app.
