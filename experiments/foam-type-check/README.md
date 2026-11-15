@@ -131,9 +131,9 @@ Still `any`: properties with no `class:`, `Reference`, `Map`, `DAOProperty`, imp
 ## Step 2: stricter style rules, tested locally (2026-11-14)
 
 Two rules were tested on a copy of `RecipeCreateView3.js`. The real app is not changed.
-The change is in `step2-example.patch` (not applied).
+The first one-file example had a bug (an import with no `key`), found only by running the app. See the next section.
 
-- **An import says its type:** `{ name: 'recipeDAO', type: 'foam.dao.DAO' }`.
+- **An import says its type:** `{ name: 'recipeDAO', key: 'recipeDAO', type: 'foam.dao.DAO' }`. The `key` is required in this form.
 - **A method that takes arguments declares them:** object form with `args: 'com.foamdev.cook.RecipeStep step'`.
   FOAM ignores `/* Type */` comments in the argument list, so the object form is the only way FOAM itself learns the types.
 
@@ -153,3 +153,23 @@ Limits:
 - FOAM loaded the changed model and the checker passed. The app was not run in a browser.
 - In a class with typed methods, regenerate before checking: a new object-form method is an error until the generated file knows its name.
 - All of `foam3/src`: 2,471 -> 2,696, because method bodies are now checked against 415 classes' declarations. Not sorted.
+
+## Step 2 on the whole tutorial app, and a real run (2026-11-14)
+
+Both rules were applied to every file of a scratch copy of the app. The change is `step2-app.patch` (not applied to the real app).
+
+- 16 methods moved to the object form with `args`. 15 imports typed.
+- 560 changed lines. Most are method bodies moved 2 spaces right.
+- Style report: 36 gaps -> 0. Checker: 0 errors.
+
+The copy was built with `./build.sh -Jdemo -W8095` and used in a browser:
+
+- FOAM loaded it, Java compiled, the server started.
+- Create-recipe screen: add step, remove step, save. The save message and the recipe list appeared. No console errors.
+- Not tried: the ingredient screens, the unit conversion page, the app's own tests.
+
+What the run taught:
+
+- **An object-form import needs `key`.** `{ name, type }` alone loads, the checker passes, and the import is broken. FOAM only prints a failed assertion. The generator now prints failed assertions for the package in `FOAM_STYLE`.
+- The checker caught two mistakes I made while applying the rules: a wrong argument type (`category` is a name, not an enum value) and a mangled import.
+- The style report only counts methods written in the class's own file, not ones FOAM generates (relationship getters, client stubs).

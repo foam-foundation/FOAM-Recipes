@@ -14,15 +14,21 @@ const vm   = require('vm');
 //   default        the 29-file grammar slice
 //   FOAM_APP=<dir> full FOAM plus the app whose pom.js is in <dir>
 let foam;
+const LOAD_ASSERTS = [];
+let CURRENT = '';     // class being built, so a failed assertion can be tied to it
 if ( process.env.FOAM_APP ) {
   const app = path.resolve(process.env.FOAM_APP);
   process.chdir(app);                       // POM paths are relative to the app
   const log = console.log;                  // loading a full app is noisy
-  console.log = console.assert = console.warn = () => {};
+  console.log = console.warn = () => {};
+  // Keep FOAM's failed assertions: a model can load and still be broken
+  // (an import with no key). They are printed at the end.
+  const realAssertFn = console.assert;
+  console.assert = (ok, ...msg) => { if ( ! ok ) LOAD_ASSERTS.push(`${CURRENT || (globalThis.foam && globalThis.foam.sourceFile) || ''}: ${msg.join(' ')}`); };
   require(path.join(app, 'foam3/src/foam_node.js'));
   globalThis.foam.flags.node = true;
   require(path.join(app, 'pom.js'));
-  console.log = log;
+  console.log = log; console.assert = realAssertFn;
   foam = globalThis.foam;
 } else {
   foam = require('../foam-grammar-standalone/foam-grammar.js');
@@ -73,13 +79,15 @@ const isPkg = o => o && typeof o === 'object' && Object.getPrototypeOf(o) === Ob
 
 // Lazy classes that need files outside the slice print warnings. Hide them.
 const realAssert = console.assert, realError = console.error;
-console.assert = console.error = () => {};
+console.error = () => {};
+console.assert = (ok, ...msg) => { if ( ! ok ) LOAD_ASSERTS.push(`${CURRENT}: ${msg.join(' ')}`); };
 
 const tree = {};      // package tree: { foam: { parse: { Literal: {__cls} } } }
 const known = [];     // ids that made it into the output
 for ( const id of [...ids].sort() ) {
   let cls;
-  try { cls = foam.lookup(id, true); } catch (e) { continue; }
+  CURRENT = id;
+  try { cls = foam.lookup(id, true); if ( cls && cls.prototype ) void cls.prototype; } catch (e) { continue; }
   if ( ! cls || typeof cls.create !== 'function' || cls.id !== id ) continue;
   const parts = id.split('.');
   if ( parts.length < 2 ) continue;   // skip classes with no package
@@ -103,7 +111,7 @@ const tsId = id => id.split('.').map(seg).join('.');
 
 // FOAM type name (method args, return types) -> TypeScript type.
 const PRIM = { String: 'string', Boolean: 'boolean', Int: 'number', Integer: 'number', Long: 'number',
-  Float: 'number', Double: 'number', Short: 'number', Byte: 'number' };
+  Float: 'number', Double: 'number', Short: 'number', Byte: 'number', Function: '(...args: any[]) => any' };
 // 'Void' is FOAM's default when a method declares no return type, so it means "unknown" here.
 function tsType(t) {
   if ( typeof t !== 'string' || ! t ) return 'any';
@@ -324,15 +332,31 @@ const lines = [
 ];
 fs.writeFileSync(OUT, lines.join('\n'));
 console.log(`wrote ${path.basename(OUT)}: ${known.length} classes, ${lines.length} lines`);
+// A model can load and still be broken (an import with no key). FOAM says so
+// with a failed assertion. Show the ones for the package being checked.
+if ( process.env.FOAM_STYLE ) {
+  const mine = [...new Set(LOAD_ASSERTS.filter(a => a.startsWith(process.env.FOAM_STYLE) || a.split(': ')[0].includes(process.env.FOAM_STYLE.replace(/\./g, '/'))))];
+  if ( mine.length ) console.log(`FOAM assertions failed (${mine.length}):\n  ` + mine.join('\n  '));
+}
+
 // FOAM_STYLE=<package prefix>: list what the stricter style rules would flag.
 if ( process.env.FOAM_STYLE ) {
-  const found = [];
+  const found = [], files = new Map();
+  const ownSource = cls => {
+    const f = cls.model_ && cls.model_.source;
+    if ( ! f ) return '';
+    if ( ! files.has(f) ) { let t = ''; try { t = fs.readFileSync(f, 'utf8'); } catch (e) {} files.set(f, t); }
+    return files.get(f);
+  };
   for ( const id of known.filter(i => i.startsWith(process.env.FOAM_STYLE)) ) {
     const cls = foam.lookup(id);
     for ( const p of cls.getOwnAxiomsByClass(foam.lang.Property) )
       if ( p.cls_.id === 'foam.lang.Property' ) found.push(`${id}.${p.name}: property has no class`);
     for ( const m of cls.getOwnAxiomsByClass(foam.lang.Method) )
-      if ( typeof m.code === 'function' && /a\d+\?: any|\?: any/.test(sig(m)) ) found.push(`${id}.${m.name}(): argument has no type`);
+      // Only methods written in the class's own file (not ones FOAM generates).
+      if ( typeof m.code === 'function' && m.code.length && ownSource(cls).includes(Function.prototype.toString.call(m.code)) &&
+           ! ( Array.isArray(m.args) && m.args.length >= m.code.length && m.args.every(x => x && x.type) ) )
+        found.push(`${id}.${m.name}(): argument has no type`);
     if ( foam.lang.Import ) for ( const im of cls.getOwnAxiomsByClass(foam.lang.Import) )
       if ( typeof im.type !== 'string' && typeof im.of !== 'string' ) found.push(`${id}.${im.name}: import has no type`);
   }

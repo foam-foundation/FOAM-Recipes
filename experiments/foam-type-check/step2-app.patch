@@ -1,0 +1,735 @@
+--- a/src/com/foamdev/cook/AlternativePickerView.js	2026-09-16 22:27:01
++++ b/src/com/foamdev/cook/AlternativePickerView.js	2026-11-14 23:22:01
+@@ -20,7 +20,7 @@
+     empty, so TabbedDetailView keeps showing its tab.`,
+ 
+   imports: [
+-    'ingredientAmountDAO'
++    { name: 'ingredientAmountDAO', key: 'ingredientAmountDAO', type: 'foam.dao.DAO' }
+   ],
+ 
+   requires: [
+@@ -48,10 +48,14 @@
+   ],
+ 
+   methods: [
+-    function fromProperty(prop) {
+-      // Let ReferencePropertyView/ReferenceView wire up the standard reference
+-      // selector (choices, selected value, and DAO resolution) from the property.
+-      this.SUPER(prop);
++    {
++      name: 'fromProperty',
++      args: 'foam.lang.Property prop',
++      code: function(prop) {
++        // Let ReferencePropertyView/ReferenceView wire up the standard reference
++        // selector (choices, selected value, and DAO resolution) from the property.
++        this.SUPER(prop);
++      }
+     },
+ 
+     function render() {
+--- a/src/com/foamdev/cook/IngredientPickerView.js	2026-09-16 22:27:01
++++ b/src/com/foamdev/cook/IngredientPickerView.js	2026-11-14 23:22:01
+@@ -18,7 +18,7 @@
+     ingredient with this picker automatically.`,
+ 
+   imports: [
+-    'ingredientDAO'
++    { name: 'ingredientDAO', key: 'ingredientDAO', type: 'foam.dao.DAO' }
+   ],
+ 
+   requires: [
+@@ -47,10 +47,14 @@
+   ],
+ 
+   methods: [
+-    function fromProperty(prop) {
+-      // Let ReferencePropertyView/ReferenceView wire up the standard reference
+-      // selector (choices, selected value, and DAO resolution) from the property.
+-      this.SUPER(prop);
++    {
++      name: 'fromProperty',
++      args: 'foam.lang.Property prop',
++      code: function(prop) {
++        // Let ReferencePropertyView/ReferenceView wire up the standard reference
++        // selector (choices, selected value, and DAO resolution) from the property.
++        this.SUPER(prop);
++      }
+     },
+ 
+     function render() {
+--- a/src/com/foamdev/cook/Recipe.js	2026-09-16 22:27:01
++++ b/src/com/foamdev/cook/Recipe.js	2026-11-14 23:20:00
+@@ -71,23 +71,33 @@
+     },
+ 
+     // Persist editSteps linked to recipeId, in list order (recipeId is only known after put).
+-    async function saveSteps(x, recipeId) {
+-      var steps = this.editSteps || [];
+-      for ( var i = 0 ; i < steps.length ; i++ ) {
+-        steps[i].recipe = recipeId;
+-        steps[i].rank   = i + 1;
+-        await x.recipeStepDAO.put(steps[i]);
++    {
++      name: 'saveSteps',
++      args: 'Context x, Long recipeId',
++      async: true,
++      code: async function(x, recipeId) {
++        var steps = this.editSteps || [];
++        for ( var i = 0 ; i < steps.length ; i++ ) {
++          steps[i].recipe = recipeId;
++          steps[i].rank   = i + 1;
++          await x.recipeStepDAO.put(steps[i]);
++        }
+       }
+     },
+ 
+     // Cancel cleanup: delete steps that got persisted (e.g. by the amounts picker) but
+     // weren't pre-existing. On create loadedStepIds is empty, so all persisted steps go.
+-    async function discardSteps(x) {
+-      var loaded = this.loadedStepIds || [];
+-      var steps  = this.editSteps || [];
+-      for ( var i = 0 ; i < steps.length ; i++ ) {
+-        var step = steps[i];
+-        if ( step.id && loaded.indexOf(step.id) === -1 ) await step.removeWithJunctions(x);
++    {
++      name: 'discardSteps',
++      args: 'Context x',
++      async: true,
++      code: async function(x) {
++        var loaded = this.loadedStepIds || [];
++        var steps  = this.editSteps || [];
++        for ( var i = 0 ; i < steps.length ; i++ ) {
++          var step = steps[i];
++          if ( step.id && loaded.indexOf(step.id) === -1 ) await step.removeWithJunctions(x);
++        }
+       }
+     }
+   ],
+--- a/src/com/foamdev/cook/RecipeCreateView2.js	2026-09-16 22:27:01
++++ b/src/com/foamdev/cook/RecipeCreateView2.js	2026-11-14 23:22:01
+@@ -12,12 +12,12 @@
+   documentation: 'View for creating a new recipe with steps and ingredients',
+ 
+   imports: [
+-    'recipeDAO',
+-    'recipeStepDAO',
+-    'ingredientAmountDAO',
+-    'ingredientDAO',
+-    'notify',
+-    'routeTo'
++    { name: 'recipeDAO', key: 'recipeDAO', type: 'foam.dao.DAO' },
++    { name: 'recipeStepDAO', key: 'recipeStepDAO', type: 'foam.dao.DAO' },
++    { name: 'ingredientAmountDAO', key: 'ingredientAmountDAO', type: 'foam.dao.DAO' },
++    { name: 'ingredientDAO', key: 'ingredientDAO', type: 'foam.dao.DAO' },
++    { name: 'notify', key: 'notify', type: 'Function' },
++    { name: 'routeTo', key: 'routeTo', type: 'Function' }
+   ],
+ 
+   requires: [
+@@ -332,155 +332,176 @@
+         .end();
+     },
+ 
+-    function removeStep(index) {
+-      var newSteps = [...this.steps];
+-      newSteps.splice(index, 1);
+-      // Re-rank remaining steps
+-      newSteps.forEach((s, i) => s.rank = i + 1);
+-      this.steps = newSteps;
++    {
++      name: 'removeStep',
++      args: 'Int index',
++      code: function(index) {
++        var newSteps = [...this.steps];
++        newSteps.splice(index, 1);
++        // Re-rank remaining steps
++        newSteps.forEach((s, i) => s.rank = i + 1);
++        this.steps = newSteps;
+ 
+-      // Update ingredients map
+-      var newMap = {};
+-      Object.keys(this.stepIngredients).forEach(key => {
+-        var k = parseInt(key);
+-        if ( k < index ) newMap[k] = this.stepIngredients[k];
+-        else if ( k > index ) newMap[k - 1] = this.stepIngredients[k];
+-      });
+-      this.stepIngredients = newMap;
++        // Update ingredients map
++        var newMap = {};
++        Object.keys(this.stepIngredients).forEach(key => {
++          var k = parseInt(key);
++          if ( k < index ) newMap[k] = this.stepIngredients[k];
++          else if ( k > index ) newMap[k - 1] = this.stepIngredients[k];
++        });
++        this.stepIngredients = newMap;
++      }
+     },
+ 
+-    function addIngredient(stepIndex) {
+-      var ia = this.IngredientAmount.create({
+-        amount: 1,
+-        unit: com.foamdev.cook.Unit.CUP
+-      });
+-      var newMap = Object.assign({}, this.stepIngredients);
+-      newMap[stepIndex] = [...(newMap[stepIndex] || []), ia];
+-      this.stepIngredients = newMap;
++    {
++      name: 'addIngredient',
++      args: 'Int stepIndex',
++      code: function(stepIndex) {
++        var ia = this.IngredientAmount.create({
++          amount: 1,
++          unit: com.foamdev.cook.Unit.CUP
++        });
++        var newMap = Object.assign({}, this.stepIngredients);
++        newMap[stepIndex] = [...(newMap[stepIndex] || []), ia];
++        this.stepIngredients = newMap;
++      }
+     },
+ 
+-    function removeIngredient(stepIndex, iaIndex) {
+-      var newMap = Object.assign({}, this.stepIngredients);
+-      var arr = [...(newMap[stepIndex] || [])];
+-      arr.splice(iaIndex, 1);
+-      newMap[stepIndex] = arr;
+-      this.stepIngredients = newMap;
++    {
++      name: 'removeIngredient',
++      args: 'Int stepIndex, Int iaIndex',
++      code: function(stepIndex, iaIndex) {
++        var newMap = Object.assign({}, this.stepIngredients);
++        var arr = [...(newMap[stepIndex] || [])];
++        arr.splice(iaIndex, 1);
++        newMap[stepIndex] = arr;
++        this.stepIngredients = newMap;
+ 
+-      // Clean up ingredient names and categories - remove this entry and re-index subsequent ones
+-      var newNames = {};
+-      var newCats = {};
+-      Object.keys(this.ingredientNames).forEach(key => {
+-        var parts = key.split('-');
+-        var si = parseInt(parts[0]);
+-        var ii = parseInt(parts[1]);
+-        if ( si === stepIndex ) {
+-          if ( ii < iaIndex ) {
++        // Clean up ingredient names and categories - remove this entry and re-index subsequent ones
++        var newNames = {};
++        var newCats = {};
++        Object.keys(this.ingredientNames).forEach(key => {
++          var parts = key.split('-');
++          var si = parseInt(parts[0]);
++          var ii = parseInt(parts[1]);
++          if ( si === stepIndex ) {
++            if ( ii < iaIndex ) {
++              newNames[key] = this.ingredientNames[key];
++              if ( this.ingredientCategories[key] ) newCats[key] = this.ingredientCategories[key];
++            } else if ( ii > iaIndex ) {
++              var newKey = si + '-' + (ii - 1);
++              newNames[newKey] = this.ingredientNames[key];
++              if ( this.ingredientCategories[key] ) newCats[newKey] = this.ingredientCategories[key];
++            }
++          } else {
+             newNames[key] = this.ingredientNames[key];
+             if ( this.ingredientCategories[key] ) newCats[key] = this.ingredientCategories[key];
+-          } else if ( ii > iaIndex ) {
+-            var newKey = si + '-' + (ii - 1);
+-            newNames[newKey] = this.ingredientNames[key];
+-            if ( this.ingredientCategories[key] ) newCats[newKey] = this.ingredientCategories[key];
+           }
+-        } else {
+-          newNames[key] = this.ingredientNames[key];
+-          if ( this.ingredientCategories[key] ) newCats[key] = this.ingredientCategories[key];
+-        }
+-      });
+-      this.ingredientNames = newNames;
+-      this.ingredientCategories = newCats;
++        });
++        this.ingredientNames = newNames;
++        this.ingredientCategories = newCats;
++      }
+     },
+ 
+-    function openNewIngredientPopup(stepIndex, iaIndex) {
+-      var self    = this;
+-      var nameKey = stepIndex + '-' + iaIndex;
+-      var draft   = this.Ingredient.create({}, this);
+-      var popup   = this.Popup.create({}, this);
++    {
++      name: 'openNewIngredientPopup',
++      args: 'Int stepIndex, Int iaIndex',
++      code: function(stepIndex, iaIndex) {
++        var self    = this;
++        var nameKey = stepIndex + '-' + iaIndex;
++        var draft   = this.Ingredient.create({}, this);
++        var popup   = this.Popup.create({}, this);
+ 
+-      popup
+-        .start().addClass(this.myClass('popup'))
+-          .start().addClass(this.myClass('popup-title')).add('New Ingredient').end()
+-          .start().addClass(this.myClass('field'))
+-            .start('label').addClass(this.myClass('field-label')).add('Name').end()
+-            .tag({ class: 'foam.u2.TextField', data$: draft.name$ })
+-          .end()
+-          .start().addClass(this.myClass('field'))
+-            .start('label').addClass(this.myClass('field-label')).add('Category').end()
+-            .tag({
+-              class: 'foam.u2.view.ChoiceView',
+-              placeholder: 'Category',
+-              choices: com.foamdev.cook.IngredientCategory.VALUES.map(c => [c, c.label]),
+-              data$: draft.category$
+-            })
+-          .end()
+-          .start().addClass(this.myClass('actions'))
+-            .start('button')
+-              .addClass(this.myClass('btn'))
+-              .addClass(this.myClass('btn-primary'))
+-              .add('Add')
+-              .on('click', function() {
+-                var name = (draft.name || '').trim();
+-                if ( ! name ) { popup.close(); return; }
++        popup
++          .start().addClass(this.myClass('popup'))
++            .start().addClass(this.myClass('popup-title')).add('New Ingredient').end()
++            .start().addClass(this.myClass('field'))
++              .start('label').addClass(this.myClass('field-label')).add('Name').end()
++              .tag({ class: 'foam.u2.TextField', data$: draft.name$ })
++            .end()
++            .start().addClass(this.myClass('field'))
++              .start('label').addClass(this.myClass('field-label')).add('Category').end()
++              .tag({
++                class: 'foam.u2.view.ChoiceView',
++                placeholder: 'Category',
++                choices: com.foamdev.cook.IngredientCategory.VALUES.map(c => [c, c.label]),
++                data$: draft.category$
++              })
++            .end()
++            .start().addClass(this.myClass('actions'))
++              .start('button')
++                .addClass(this.myClass('btn'))
++                .addClass(this.myClass('btn-primary'))
++                .add('Add')
++                .on('click', function() {
++                  var name = (draft.name || '').trim();
++                  if ( ! name ) { popup.close(); return; }
+ 
+-                // Make the new ingredient selectable in the dropdowns.
+-                if ( ! self.availableIngredients.some(i => i.name === name) ) {
+-                  self.availableIngredients = [...self.availableIngredients, draft];
+-                }
++                  // Make the new ingredient selectable in the dropdowns.
++                  if ( ! self.availableIngredients.some(i => i.name === name) ) {
++                    self.availableIngredients = [...self.availableIngredients, draft];
++                  }
+ 
+-                // Select it for this row and remember its category.
+-                var names = Object.assign({}, self.ingredientNames);
+-                names[nameKey] = name;
+-                self.ingredientNames = names;
++                  // Select it for this row and remember its category.
++                  var names = Object.assign({}, self.ingredientNames);
++                  names[nameKey] = name;
++                  self.ingredientNames = names;
+ 
+-                var cats = Object.assign({}, self.ingredientCategories);
+-                cats[nameKey] = draft.category ? draft.category.name : '';
+-                self.ingredientCategories = cats;
++                  var cats = Object.assign({}, self.ingredientCategories);
++                  cats[nameKey] = draft.category ? draft.category.name : '';
++                  self.ingredientCategories = cats;
+ 
+-                // Re-render the step list so the new option shows and is selected.
+-                // The map contents changed in place, and Map properties compare by
+-                // value — so a shallow copy would compare equal and not fire. Bump a
+-                // version counter the slot depends on instead.
+-                self.ingredientVersion++;
+-                popup.close();
+-              })
++                  // Re-render the step list so the new option shows and is selected.
++                  // The map contents changed in place, and Map properties compare by
++                  // value — so a shallow copy would compare equal and not fire. Bump a
++                  // version counter the slot depends on instead.
++                  self.ingredientVersion++;
++                  popup.close();
++                })
++              .end()
++              .start('button')
++                .addClass(this.myClass('btn'))
++                .addClass(this.myClass('btn-secondary'))
++                .add('Cancel')
++                .on('click', () => popup.close())
++              .end()
+             .end()
+-            .start('button')
+-              .addClass(this.myClass('btn'))
+-              .addClass(this.myClass('btn-secondary'))
+-              .add('Cancel')
+-              .on('click', () => popup.close())
+-            .end()
+-          .end()
+-        .end();
++          .end();
+ 
+-      this.add(popup);
++        this.add(popup);
++      }
+     },
+ 
+-    async function findOrCreateIngredient(name, category) {
+-      if ( ! name || ! name.trim() ) return null;
++    {
++      name: 'findOrCreateIngredient',
++      args: 'String name, String category',
++      async: true,
++      code: async function(name, category) {
++        if ( ! name || ! name.trim() ) return null;
+ 
+-      name = name.trim();
++        name = name.trim();
+ 
+-      // Search for existing ingredient by name
+-      var sink = await this.ingredientDAO
+-        .where(foam.mlang.predicate.Eq.create({
+-          arg1: com.foamdev.cook.Ingredient.NAME,
+-          arg2: name
+-        }))
+-        .select();
++        // Search for existing ingredient by name
++        var sink = await this.ingredientDAO
++          .where(foam.mlang.predicate.Eq.create({
++            arg1: com.foamdev.cook.Ingredient.NAME,
++            arg2: name
++          }))
++          .select();
+ 
+-      if ( sink.array.length > 0 ) {
+-        return sink.array[0];
+-      }
++        if ( sink.array.length > 0 ) {
++          return sink.array[0];
++        }
+ 
+-      // Create new ingredient with category
+-      var ingredient = com.foamdev.cook.Ingredient.create({
+-        name: name
+-      });
+-      if ( category ) {
+-        ingredient.category = com.foamdev.cook.IngredientCategory[category];
++        // Create new ingredient with category
++        var ingredient = com.foamdev.cook.Ingredient.create({
++          name: name
++        });
++        if ( category ) {
++          ingredient.category = com.foamdev.cook.IngredientCategory[category];
++        }
++        return await this.ingredientDAO.put(ingredient);
+       }
+-      return await this.ingredientDAO.put(ingredient);
+     },
+ 
+     async function saveRecipe() {
+--- a/src/com/foamdev/cook/RecipeCreateView3.js	2026-09-16 22:27:01
++++ b/src/com/foamdev/cook/RecipeCreateView3.js	2026-11-14 23:22:01
+@@ -16,10 +16,10 @@
+     screen no longer builds step fields or ingredient rows itself.`,
+ 
+   imports: [
+-    'recipeDAO',
+-    'recipeStepDAO',
+-    'notify',
+-    'routeTo'
++    { name: 'recipeDAO', key: 'recipeDAO', type: 'foam.dao.DAO' },
++    { name: 'recipeStepDAO', key: 'recipeStepDAO', type: 'foam.dao.DAO' },
++    { name: 'notify', key: 'notify', type: 'Function' },
++    { name: 'routeTo', key: 'routeTo', type: 'Function' }
+   ],
+ 
+   requires: [
+@@ -187,24 +187,33 @@
+         .end();
+     },
+ 
+-    async function removeStep(index) {
+-      var step = this.steps[index];
++    {
++      name: 'removeStep',
++      args: 'Int index',
++      async: true,
++      code: async function(index) {
++        var step = this.steps[index];
+ 
+-      // Drop it from the list first (and re-rank the rest).
+-      var newSteps = [...this.steps];
+-      newSteps.splice(index, 1);
+-      newSteps.forEach((s, i) => s.rank = i + 1);
+-      this.steps = newSteps;
++        // Drop it from the list first (and re-rank the rest).
++        var newSteps = [...this.steps];
++        newSteps.splice(index, 1);
++        newSteps.forEach((s, i) => s.rank = i + 1);
++        this.steps = newSteps;
+ 
+-      // The ingredient picker persists a step as soon as you attach an amount to it,
+-      // so a removed step may already be in the DAO (unlinked, recipe == 0). Delete it
+-      // and its junction rows so it doesn't linger as an orphan.
+-      await this.deleteStep(step);
++        // The ingredient picker persists a step as soon as you attach an amount to it,
++        // so a removed step may already be in the DAO (unlinked, recipe == 0). Delete it
++        // and its junction rows so it doesn't linger as an orphan.
++        await this.deleteStep(step);
++      }
+     },
+ 
+     // Delete a persisted step and the *:* junction rows tying it to its ingredient
+     // amounts. The IngredientAmounts themselves are kept — they're reusable.
+-    async function deleteStep(step) {
++    {
++      name: 'deleteStep',
++      args: 'com.foamdev.cook.RecipeStep step',
++      async: true,
++      code: async function(step) {
+       if ( ! step || ! step.id ) return;
+ 
+       var sink = await step.ingredientAmounts.dao.select();
+@@ -213,6 +222,7 @@
+       }
+ 
+       await this.recipeStepDAO.remove(step);
++      }
+     },
+ 
+     async function cancel() {
+--- a/src/com/foamdev/cook/RecipeStep.js	2026-09-16 22:27:01
++++ b/src/com/foamdev/cook/RecipeStep.js	2026-11-14 23:20:00
+@@ -43,13 +43,18 @@
+     // Delete this step's *:* junction rows (the IngredientAmounts are reusable, so
+     // they're kept), then the step itself. Used when removing a step in edit and when
+     // cleaning up a cancelled create. x supplies recipeStepDAO.
+-    async function removeWithJunctions(x) {
+-      if ( ! this.id ) return;
+-      var sink = await this.ingredientAmounts.dao.select();
+-      for ( var i = 0 ; i < sink.array.length ; i++ ) {
+-        await this.ingredientAmounts.remove(sink.array[i]);
++    {
++      name: 'removeWithJunctions',
++      args: 'Context x',
++      async: true,
++      code: async function(x) {
++        if ( ! this.id ) return;
++        var sink = await this.ingredientAmounts.dao.select();
++        for ( var i = 0 ; i < sink.array.length ; i++ ) {
++          await this.ingredientAmounts.remove(sink.array[i]);
++        }
++        await x.recipeStepDAO.remove(this);
+       }
+-      await x.recipeStepDAO.remove(this);
+     }
+   ]
+ })
+--- a/src/com/foamdev/cook/RecipeStepIngredientAmountsView.js	2026-09-28 18:43:50
++++ b/src/com/foamdev/cook/RecipeStepIngredientAmountsView.js	2026-11-14 23:22:01
+@@ -43,8 +43,8 @@
+   ],
+ 
+   imports: [
+-    'ingredientAmountDAO',
+-    'recipeStepDAO'
++    { name: 'ingredientAmountDAO', key: 'ingredientAmountDAO', type: 'foam.dao.DAO' },
++    { name: 'recipeStepDAO', key: 'recipeStepDAO', type: 'foam.dao.DAO' }
+   ],
+ 
+   properties: [
+@@ -167,80 +167,99 @@
+ 
+     // Details / edit popup for a single amount. In VIEW mode it's read-only; in edit
+     // mode we edit a clone and only write it back on Save, so Cancel discards changes.
+-    function openDetails(ia) {
+-      var self = this;
+-      var editing = this.mode === foam.u2.DisplayMode.RW;
+-      var obj = editing ? ia.clone(this) : ia;
+-      var popup = this.Popup.create({}, this);
++    {
++      name: 'openDetails',
++      args: 'com.foamdev.cook.IngredientAmount ia',
++      code: function(ia) {
++        var self = this;
++        var editing = this.mode === foam.u2.DisplayMode.RW;
++        var obj = editing ? ia.clone(this) : ia;
++        var popup = this.Popup.create({}, this);
+ 
+-      popup
+-        .start().addClass(this.myClass('popup'))
+-          .start().addClass(this.myClass('popup-title'))
+-            .add(editing ? 'Edit Ingredient Amount' : 'Ingredient Amount')
+-          .end()
+-          .startContext({
+-            data: obj,
+-            controllerMode: editing ? this.ControllerMode.EDIT : this.ControllerMode.VIEW
+-          })
+-            .tag({
+-              class: 'foam.u2.detail.TabbedDetailView',
+-              data: obj
++        popup
++          .start().addClass(this.myClass('popup'))
++            .start().addClass(this.myClass('popup-title'))
++              .add(editing ? 'Edit Ingredient Amount' : 'Ingredient Amount')
++            .end()
++            .startContext({
++              data: obj,
++              controllerMode: editing ? this.ControllerMode.EDIT : this.ControllerMode.VIEW
+             })
+-          .endContext()
+-          .start().addClass(this.myClass('popup-actions'))
+-            .callIf(editing, function() {
+-              this.start('button')
+-                .addClass(self.myClass('btn')).addClass(self.myClass('btn-primary'))
+-                .add('Save')
+-                .on('click', async function() {
+-                  if ( obj.errors_ ) return;   // amount > 0 + ingredient required
+-                  await self.ingredientAmountDAO.put(obj);
+-                  self.invalidate = true;           // refresh the row label
+-                  popup.close();
+-                })
+-              .end();
+-            })
+-            .start('button')
+-              .addClass(this.myClass('btn')).addClass(this.myClass('btn-secondary'))
+-              .add(editing ? 'Cancel' : 'Close')
+-              .on('click', () => popup.close())
++              .tag({
++                class: 'foam.u2.detail.TabbedDetailView',
++                data: obj
++              })
++            .endContext()
++            .start().addClass(this.myClass('popup-actions'))
++              .callIf(editing, function() {
++                this.start('button')
++                  .addClass(self.myClass('btn')).addClass(self.myClass('btn-primary'))
++                  .add('Save')
++                  .on('click', async function() {
++                    if ( obj.errors_ ) return;   // amount > 0 + ingredient required
++                    await self.ingredientAmountDAO.put(obj);
++                    self.invalidate = true;           // refresh the row label
++                    popup.close();
++                  })
++                .end();
++              })
++              .start('button')
++                .addClass(this.myClass('btn')).addClass(this.myClass('btn-secondary'))
++                .add(editing ? 'Cancel' : 'Close')
++                .on('click', () => popup.close())
++              .end()
+             .end()
+-          .end()
+-        .end();
++          .end();
+ 
+-      popup.open();
++        popup.open();
++      }
+     },
+ 
+-    async function attachExisting(id) {
+-      var step = this.__context__.objData;
+-      if ( ! step ) throw new Error('RecipeStepIngredientAmountsView: objData not in context');
+-      var ia = await this.ingredientAmountDAO.find(id);
+-      this.selectedId = 0;   // reset the dropdown for the next pick
+-      if ( ! ia ) return;
++    {
++      name: 'attachExisting',
++      args: 'Long id',
++      async: true,
++      code: async function(id) {
++        var step = this.__context__.objData;
++        if ( ! step ) throw new Error('RecipeStepIngredientAmountsView: objData not in context');
++        var ia = await this.ingredientAmountDAO.find(id);
++        this.selectedId = 0;   // reset the dropdown for the next pick
++        if ( ! ia ) return;
+ 
+-      await this.ensureStepSaved(step);
+-      await step.ingredientAmounts.add(ia);   // create the junction row
+-      this.invalidate = true;
++        await this.ensureStepSaved(step);
++        await step.ingredientAmounts.add(ia);   // create the junction row
++        this.invalidate = true;
++      }
+     },
+ 
+-    async function removeAmount(ia) {
+-      var step = this.__context__.objData;
+-      if ( ! step ) throw new Error('RecipeStepIngredientAmountsView: objData not in context');
+-      // Deletes the *:* junction row only — the IngredientAmount is left intact so it
+-      // can still be used by other steps.
+-      await step.ingredientAmounts.remove(ia);
+-      this.invalidate = true;
++    {
++      name: 'removeAmount',
++      args: 'com.foamdev.cook.IngredientAmount ia',
++      async: true,
++      code: async function(ia) {
++        var step = this.__context__.objData;
++        if ( ! step ) throw new Error('RecipeStepIngredientAmountsView: objData not in context');
++        // Deletes the *:* junction row only — the IngredientAmount is left intact so it
++        // can still be used by other steps.
++        await step.ingredientAmounts.remove(ia);
++        this.invalidate = true;
++      }
+     },
+ 
+     // Persist the step if it hasn't been yet, adopting the assigned id in place so the
+     // surrounding create/Save flow just updates this same record. Returns the step, now
+     // guaranteed to have an id the junction can reference.
+-    async function ensureStepSaved(step) {
+-      if ( ! step.id ) {
+-        var saved = await this.recipeStepDAO.put(step);
+-        step.id = saved.id;
++    {
++      name: 'ensureStepSaved',
++      args: 'com.foamdev.cook.RecipeStep step',
++      async: true,
++      code: async function(step) {
++        if ( ! step.id ) {
++          var saved = await this.recipeStepDAO.put(step);
++          step.id = saved.id;
++        }
++        return step;
+       }
+-      return step;
+     },
+ 
+     function createIngredientAmount() {
+--- a/src/com/foamdev/cook/RecipeView.js	2026-09-16 22:27:01
++++ b/src/com/foamdev/cook/RecipeView.js	2026-11-14 23:20:00
+@@ -127,11 +127,16 @@
+       this.data.editSteps = [ ...this.data.editSteps, step ];
+     },
+ 
+-    async function removeStep(step) {
+-      var arr = this.data.editSteps.filter(s => s !== step);
+-      arr.forEach((s, i) => s.rank = i + 1);
+-      this.data.editSteps = arr;
+-      if ( step.id ) await step.removeWithJunctions(this.__context__);
++    {
++      name: 'removeStep',
++      args: 'com.foamdev.cook.RecipeStep step',
++      async: true,
++      code: async function(step) {
++        var arr = this.data.editSteps.filter(s => s !== step);
++        arr.forEach((s, i) => s.rank = i + 1);
++        this.data.editSteps = arr;
++        if ( step.id ) await step.removeWithJunctions(this.__context__);
++      }
+     }
+   ]
+ });
+--- a/src/com/foamdev/cook/UnitConversionPage.js	2026-09-28 18:43:50
++++ b/src/com/foamdev/cook/UnitConversionPage.js	2026-11-14 23:22:01
+@@ -20,7 +20,7 @@
+     'com.foamdev.cook.Unit'
+   ],
+ 
+-  imports: ['conversionService'],
++  imports: [ { name: 'conversionService', key: 'conversionService', type: 'com.foamdev.cook.ConversionService' } ],
+ 
+   sections: [
+     { name: 'converter', title: '' }
