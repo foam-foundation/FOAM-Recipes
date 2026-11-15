@@ -43,8 +43,8 @@ foam.CLASS({
   ],
 
   imports: [
-    { name: 'ingredientAmountDAO', key: 'ingredientAmountDAO', type: 'foam.dao.DAO' },
-    { name: 'recipeStepDAO', key: 'recipeStepDAO', type: 'foam.dao.DAO' }
+    { name: 'ingredientAmountDAO', key: 'ingredientAmountDAO', type: 'foam.dao.DAO', of: 'com.foamdev.cook.IngredientAmount' },
+    { name: 'recipeStepDAO', key: 'recipeStepDAO', type: 'foam.dao.DAO', of: 'com.foamdev.cook.RecipeStep' }
   ],
 
   properties: [

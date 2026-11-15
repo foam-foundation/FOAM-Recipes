@@ -12,10 +12,10 @@ foam.CLASS({
   documentation: 'View for creating a new recipe with steps and ingredients',
 
   imports: [
-    { name: 'recipeDAO', key: 'recipeDAO', type: 'foam.dao.DAO' },
-    { name: 'recipeStepDAO', key: 'recipeStepDAO', type: 'foam.dao.DAO' },
-    { name: 'ingredientAmountDAO', key: 'ingredientAmountDAO', type: 'foam.dao.DAO' },
-    { name: 'ingredientDAO', key: 'ingredientDAO', type: 'foam.dao.DAO' },
+    { name: 'recipeDAO', key: 'recipeDAO', type: 'foam.dao.DAO', of: 'com.foamdev.cook.Recipe' },
+    { name: 'recipeStepDAO', key: 'recipeStepDAO', type: 'foam.dao.DAO', of: 'com.foamdev.cook.RecipeStep' },
+    { name: 'ingredientAmountDAO', key: 'ingredientAmountDAO', type: 'foam.dao.DAO', of: 'com.foamdev.cook.IngredientAmount' },
+    { name: 'ingredientDAO', key: 'ingredientDAO', type: 'foam.dao.DAO', of: 'com.foamdev.cook.Ingredient' },
     { name: 'notify', key: 'notify', type: 'Function' },
     { name: 'routeTo', key: 'routeTo', type: 'Function' }
   ],

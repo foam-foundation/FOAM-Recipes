@@ -16,8 +16,8 @@ foam.CLASS({
     screen no longer builds step fields or ingredient rows itself.`,
 
   imports: [
-    { name: 'recipeDAO', key: 'recipeDAO', type: 'foam.dao.DAO' },
-    { name: 'recipeStepDAO', key: 'recipeStepDAO', type: 'foam.dao.DAO' },
+    { name: 'recipeDAO', key: 'recipeDAO', type: 'foam.dao.DAO', of: 'com.foamdev.cook.Recipe' },
+    { name: 'recipeStepDAO', key: 'recipeStepDAO', type: 'foam.dao.DAO', of: 'com.foamdev.cook.RecipeStep' },
     { name: 'notify', key: 'notify', type: 'Function' },
     { name: 'routeTo', key: 'routeTo', type: 'Function' }
   ],

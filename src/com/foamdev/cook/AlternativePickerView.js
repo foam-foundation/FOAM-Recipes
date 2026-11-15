@@ -20,7 +20,7 @@ foam.CLASS({
     empty, so TabbedDetailView keeps showing its tab.`,
 
   imports: [
-    { name: 'ingredientAmountDAO', key: 'ingredientAmountDAO', type: 'foam.dao.DAO' }
+    { name: 'ingredientAmountDAO', key: 'ingredientAmountDAO', type: 'foam.dao.DAO', of: 'com.foamdev.cook.IngredientAmount' }
   ],
 
   requires: [

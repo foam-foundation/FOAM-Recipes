@@ -18,7 +18,7 @@ foam.CLASS({
     ingredient with this picker automatically.`,
 
   imports: [
-    { name: 'ingredientDAO', key: 'ingredientDAO', type: 'foam.dao.DAO' }
+    { name: 'ingredientDAO', key: 'ingredientDAO', type: 'foam.dao.DAO', of: 'com.foamdev.cook.Ingredient' }
   ],
 
   requires: [
