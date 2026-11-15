@@ -71,3 +71,85 @@ Before this, `Symbol` debug mode and `Grammar.getLastError` could not work in th
 - Method arguments and return values are `any`.
 - Classes with no `package`, and `refines:` models, get `this: any` (no checking).
 - Only tested on the grammar slice, not on full FOAM.
+
+## App-wide run (2026-11-14)
+
+The generator can now load full FOAM plus an app, not only the grammar slice.
+
+```
+FOAM_APP=../.. FOAM_DTS_OUT=app.d.ts node gen-types.js   # 3,222 classes, about 1 s
+./node_modules/.bin/tsc -p tsconfig.app.json             # the tutorial app
+./node_modules/.bin/tsc -p tsconfig.foam3.json           # all of foam3/src
+```
+
+`FOAM_APP` is the folder that holds `pom.js` and `foam3/`. `app.d.ts` is git-ignored.
+
+Results:
+
+- Tutorial app (`src/com/foamdev/cook`, 21 files, 2,293 lines): **0 errors**. About 1 s.
+- 3 mistakes planted in a copy of `RecipeCreateView3.js`: 3 of 3 caught.
+- All of `foam3/src` (3,166 files, about 400,000 lines): **2,134 errors in 471 files**.
+  It started at 3,931. Two generator fixes removed 1,797.
+
+What the 2,134 are (not each one verified):
+
+- 821 "cannot find name". 358 of them are grammar names (`sym`, `seq`, `alt`): the `with` problem that `foam-standards.patch` fixes.
+- 760 "property does not exist". A mix: `foam.swift` (68, not loaded in Node), members the generator does not see, and some that look like real typos (`masking_key` vs `MASKING_KEY`).
+- 81 Node names (`Buffer`, `crypto`). Fixed by adding `@types/node`.
+- 65 object literals with the same key twice. These are real: the second value silently wins (`CronSchedule.js:140`).
+- 398 of the 2,134 are in demos, tests, Swift, Java or Google code.
+
+Generator changes for this run:
+
+- `FOAM_APP` mode and `FOAM_DTS_OUT`.
+- Package names that are reserved words (`foam.core.export`) become `$export`. Code that writes `foam.core.export.X` gets a false alarm.
+- Bootstrapped classes (`FObject`, `Property`, `Method`, `Model`) are found by walking the package objects.
+- Non-class package members (`foam.util.equals`) are typed `any`.
+- A member that reuses a parent's name for another kind of thing is typed `any`.
+- Functions in a property or method object that are not in the checked list get `this: any`.
+
+Two files in `foam3/src` end in `.js` but hold Java: `foam/core/auth/GlobalCreateAuthorizer.js` and `foam/core/auth/validators/GlobalCreateAuthorizer.js`. They are excluded in `tsconfig.foam3.json`.
+
+## Step 1: use what FOAM already knows (2026-11-14)
+
+No source or style changes. The generator now also types:
+
+- **`of:` properties** (852): `FObjectProperty`, `Enum`, `FObjectArray` with an `of:` are typed as that class when read. Writing stays `any`, because FOAM adapts what you assign.
+- **`requires`** (2,990): `this.Recipe` is the class `com.foamdev.cook.Recipe`, so `this.Recipe.create({...})` is checked and returns a typed object.
+- **Method signatures**: the number of arguments comes from the function. Declared argument types and return types are used (about 370 and 350 methods). All arguments are optional. A method that reads `arguments`, or has rest or default arguments, takes any number.
+- `Void` is treated as unknown: it is FOAM's default when a method declares no return type.
+
+Results:
+
+- Tutorial app: still **0 errors**.
+- 5 new kinds of mistake planted in a copy of `RecipeCreateView3.js`: **5 of 5 caught** (wrong key in `this.RecipeStep.create`, wrong member on an array item, on an enum value, wrong method on a created object, too many arguments). All five were typed `any` before.
+- All of `foam3/src`: 2,134 -> **2,471** errors in 556 files. The 337 new ones are not sorted into real bugs and false alarms. The largest new group: `create({...})` given a key that is not a property (FOAM accepts this and sets the key on the object).
+- Grammar slice, real source: 10 -> 14 for the same reason (`StringPStream.create({ apply: ... })`).
+
+Still `any`: properties with no `class:`, `Reference`, `Map`, `DAOProperty`, imports, most method arguments and return values.
+
+## Step 2: stricter style rules, tested locally (2026-11-14)
+
+Two rules were tested on a copy of `RecipeCreateView3.js`. The real app is not changed.
+The change is in `step2-example.patch` (not applied).
+
+- **An import says its type:** `{ name: 'recipeDAO', type: 'foam.dao.DAO' }`.
+- **A method that takes arguments declares them:** object form with `args: 'com.foamdev.cook.RecipeStep step'`.
+  FOAM ignores `/* Type */` comments in the argument list, so the object form is the only way FOAM itself learns the types.
+
+Generator support:
+
+- A typed import is typed on `this`.
+- A method that declares types has its **body** checked against the declaration (`$Methods` in the generated file).
+- `FOAM_STYLE=<package prefix>` lists rule gaps. Tutorial app: 39 (24 untyped arguments, 15 untyped imports, 0 properties with no class).
+
+Result, 3 mistakes planted (wrong name on an argument, wrong method on an imported DAO, wrong argument type):
+
+- Original file: 0 of 3 caught.
+- File that follows the rules: **3 of 3 caught**. 0 false alarms on the whole app copy.
+
+Limits:
+
+- FOAM loaded the changed model and the checker passed. The app was not run in a browser.
+- In a class with typed methods, regenerate before checking: a new object-form method is an error until the generated file knows its name.
+- All of `foam3/src`: 2,471 -> 2,696, because method bodies are now checked against 415 classes' declarations. Not sorted.
