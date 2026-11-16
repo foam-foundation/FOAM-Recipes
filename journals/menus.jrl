@@ -3,7 +3,7 @@ p({
   "id":"cookbook",
   "label":"Cook Book",
   "authenticate":true,
-  "handler":{"class":"foam.core.menu.SubMenu","title":"Cook Book"},
+  "handler":{"class":"foam.core.menu.SubMenu"},
   "border":{"class":"foam.u2.borders.NullBorder"}
 })
 
