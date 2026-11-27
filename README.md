@@ -15,6 +15,10 @@
 
 This repository contains the completed [FOAM][foam-intro] cooking recipe database application from the FOAM tutorial. It serves as a reference for those who wish to explore the finished code without following the tutorial hands-on.
 
+🎬 **New to FOAM?** [Watch this video][foam-video] for an explanation of what FOAM is and how it works:
+
+[![Watch the video that explains FOAM](https://img.youtube.com/vi/-XnI5lV3JUY/hqdefault.jpg)][foam-video]
+
 ## Tutorial
 
 The full tutorial has been moved to the main FOAM3 repository:
@@ -29,16 +33,28 @@ If you only wish to run and explore the completed application, follow these step
 
 ### Prerequisites
 
-You need <code>Java</code>, <code>Node.js</code> and <code>Maven</code> installed in your environment. Should you need to install them, helpful tips can be found in the [FOAM installation instructions][foam-install].
+> [!WARNING]
+> **On Windows, use WSL for everything.** FOAM's build tools are bash scripts and
+> don't run in PowerShell or the Command Prompt. Install
+> [WSL](https://learn.microsoft.com/en-us/windows/wsl/install) (`wsl --install`),
+> open its terminal, and run every command below there, including `git clone`.
+> Cloning from Windows can give the scripts Windows line endings, which bash
+> can't run.
+
+You need <code>Java</code>, <code>Node.js</code> and <code>Maven</code> installed in your environment (on Windows, inside WSL). Should you need to install them, helpful tips can be found in the [FOAM installation instructions][foam-install].
 
 ### Setup
 
-Clone this repository, then add FOAM as a submodule:
+Clone this repository together with FOAM, which it includes as the `foam3` submodule:
 
 ```
-git submodule add git@github.com:foam-foundation/foam3.git
-git submodule update --init --recursive --rebase --force
+git clone --recurse-submodules git@github.com:foam-foundation/FOAM-Recipes.git
+cd FOAM-Recipes
 ```
+
+> [!IMPORTANT]
+> Don't leave out `--recurse-submodules`: without it the `foam3` folder stays
+> empty and the build fails. If that happened, run `git submodule update --init`.
 
 Install the generic npm packages that FOAM depends on:
 
@@ -73,3 +89,4 @@ password: demopassword
 
 [foam-intro]: https://docs.google.com/presentation/d/1yT6Yb5aJJ3OXD3n_8GKC_vtTs_rxJpzOQRgU1Oa_1r4/edit?usp=sharing
 [foam-install]: https://github.com/foam-foundation/foam3/blob/development/INSTALL.md
+[foam-video]: https://www.youtube.com/watch?v=-XnI5lV3JUY
